@@ -28,6 +28,7 @@ const CalculationPanel: React.FunctionComponent<CalculationPanelPanelProps> = (p
               parameters: BatchCalculationParameters;
               demand: BatchRoutingOdDemandFromCsvAttributes;
               csvFields: string[];
+              calculationName?: string;
           }
         | undefined
     >(undefined);
@@ -40,6 +41,7 @@ const CalculationPanel: React.FunctionComponent<CalculationPanelPanelProps> = (p
         parameters: BatchCalculationParameters;
         demand: BatchRoutingOdDemandFromCsvAttributes;
         csvFields: string[];
+        calculationName?: string;
     }) => {
         setInitialValues(parameters);
         setIsNewAnalysis(true);
