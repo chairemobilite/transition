@@ -167,6 +167,12 @@ const ExecutableJobComponent: React.FunctionComponent<ExecutableJobComponentProp
                 Cell: (cellProps) => moment(cellProps.value).format(Preferences.get('dateTimeFormat'))
             },
             {
+                Header: t('transit:jobs:Name'),
+                accessor: 'name',
+                width: 80,
+                Cell: (cellProps) => cellProps.value || '--'
+            },
+            {
                 Header: t('transit:jobs:EndTime'),
                 accessor: 'updated_at',
                 width: 70,
