@@ -79,7 +79,7 @@ const BatchCalculationForm: React.FunctionComponent<BatchCalculationFormProps & 
         if (currentStep === stepCount - 1) {
             if (demand !== undefined) {
                 // TODO Don't just return, wait for the return value to make sure the calculation is running
-                TransitBatchRoutingCalculator.calculate(demand, routingParameters);
+                TransitBatchRoutingCalculator.calculate(demand, routingParameters, '');
                 props.onEnd();
             }
         }
