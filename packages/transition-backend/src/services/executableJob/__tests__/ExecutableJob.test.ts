@@ -274,6 +274,34 @@ test('Test getJobFileDirectory', async () => {
     expect(jobObj.getJobFileDirectory()).toContain(`userData/${jobAttributes.user_id}/${jobAttributes.id}`);
 });
 
+describe('getDownloadName', () => {
+    const createdAt = '2022-08-08 13:21:34';
+    const formattedCreatedAt = '20220808_132134';
+
+    test.each([
+        { description: 'job without name', jobName: undefined, expectedPrefix: '' },
+        { description: 'letters and digits are kept, with their case', jobName: 'ScenarioA1', expectedPrefix: 'ScenarioA1_' },
+        { description: 'spaces become one underscore', jobName: 'Scenario   A', expectedPrefix: 'Scenario_A_' },
+        { description: 'accents are removed', jobName: 'Réseau été 2026 (v2)', expectedPrefix: 'Reseau_ete_2026_v2_' },
+        { description: 'decomposed accents are removed', jobName: 'e\u0301te\u0301', expectedPrefix: 'ete_' },
+        { description: 'characters invalid in file names', jobName: 'a/b\\c:d*e?f"g<h>i|j', expectedPrefix: 'a_b_c_d_e_f_g_h_i_j_' },
+        { description: 'control characters', jobName: 'a\tb\u0000c\u0001d', expectedPrefix: 'a_b_c_d_' },
+        { description: 'dots and hyphens', jobName: '.hidden-name.csv', expectedPrefix: 'hidden_name_csv_' },
+        { description: 'symbols and emojis', jobName: 'R&D 50% 🚌 bus', expectedPrefix: 'R_D_50_bus_' },
+        { description: 'letters without an accent to remove', jobName: 'Œuvre straße', expectedPrefix: 'uvre_stra_e_' },
+        { description: 'job name cut to 20 characters', jobName: 'abcdefghijklmnopqrstuvwxyz', expectedPrefix: 'abcdefghijklmnopqrst_' },
+        { description: 'no underscore at the end of the job name after the cut', jobName: 'abcdefghijklmnopqrs tuv', expectedPrefix: 'abcdefghijklmnopqrs_' },
+        { description: 'non-Latin alphabet', jobName: '東京 テスト', expectedPrefix: '' },
+        { description: 'only invalid characters', jobName: '/:*?', expectedPrefix: '' },
+        { description: 'empty name', jobName: '', expectedPrefix: '' }
+    ])('$description', async ({ jobName, expectedPrefix }) => {
+        mockedJobRead.mockResolvedValueOnce({ ...jobAttributes, name: jobName, created_at: createdAt });
+        const jobObj = await ExecutableJob.loadTask(jobAttributes.id);
+        expect(jobObj.getDownloadName('results.csv')).toEqual(`${expectedPrefix}results_${formattedCreatedAt}.csv`);
+        expect(jobObj.getDownloadName('noExtension')).toEqual(`${expectedPrefix}noExtension_${formattedCreatedAt}`);
+    });
+});
+
 test('Test enqueue', async () => {
     const jobObj = await ExecutableJob.loadTask(jobAttributes.id);
     // FIXME The type of execJob may be wrong, the return value now does not matter now, but may eventually. This should not be typed to any.
