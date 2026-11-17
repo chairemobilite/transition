@@ -244,13 +244,7 @@ const GtfsImportForm: React.FC = () => {
                         onClick={() => {
                             if (fileImportRef.current.files && fileImportRef.current.files.length > 0) {
                                 const file = fileImportRef.current.files[0];
-                                upload(file, {
-                                    uploadType: 'gtfs',
-                                    data: {
-                                        objects: 'gtfs',
-                                        filename: 'import.zip'
-                                    }
-                                });
+                                upload(file, 'gtfs');
                             }
                         }}
                     />

@@ -69,7 +69,8 @@ describe('GenericCsvImportAndMappingForm rendering', () => {
             <GenericCsvImportAndMappingForm
                 csvFieldMapper={fileMapping}
                 onUpdate={mockOnComplete}
-                importFileName="test_import.csv"
+                uploadKind="batchRouting"
+                importFileName="batchRouting.csv"
             />
         );
         expect(container).toMatchSnapshot();
@@ -81,7 +82,8 @@ describe('GenericCsvImportAndMappingForm rendering', () => {
             <GenericCsvImportAndMappingForm
                 csvFieldMapper={fileMapping}
                 onUpdate={mockOnComplete}
-                importFileName="test_import.csv"
+                uploadKind="batchRouting"
+                importFileName="batchRouting.csv"
             />
         );
         expect(container).toMatchSnapshot();
@@ -102,7 +104,8 @@ describe('GenericCsvImportAndMappingForm rendering', () => {
             <GenericCsvImportAndMappingForm
                 csvFieldMapper={fileMapping}
                 onUpdate={mockOnComplete}
-                importFileName="test_import.csv"
+                uploadKind="batchRouting"
+                importFileName="batchRouting.csv"
             />
         );
         expect(container).toMatchSnapshot();
@@ -123,7 +126,8 @@ describe('GenericCsvImportAndMappingForm rendering', () => {
             <GenericCsvImportAndMappingForm
                 csvFieldMapper={fileMapping}
                 onUpdate={mockOnComplete}
-                importFileName="test_import.csv"
+                uploadKind="batchRouting"
+                importFileName="batchRouting.csv"
             />
         );
         expect(container).toMatchSnapshot();
