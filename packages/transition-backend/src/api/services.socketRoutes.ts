@@ -25,7 +25,6 @@ import { TransitOdDemandFromCsv } from 'transition-common/lib/services/transitDe
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import { ExecutableJob } from '../services/executableJob/ExecutableJob';
-import { directoryManager } from 'chaire-lib-backend/lib/utils/filesystem/directoryManager';
 import type { BatchRouteJobType } from '../services/transitRouting/BatchRoutingJob';
 import type { BatchCalculationParameters } from 'transition-common/lib/services/batchCalculation/types';
 import type { fileKey } from 'transition-common/lib/services/jobs/Job';
@@ -39,6 +38,7 @@ import type {
     TransitAccessibilityMapComparisonResult
 } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapResult';
 import { ExecutableJobUtils } from '../services/executableJob/ExecutableJobUtils';
+import { getUploadedFilePath } from '../services/uploads/uploadKinds';
 
 // TODO The socket routes should validate parameters as even typescript cannot guarantee the types over the network
 // TODO Add more unit tests as the called methods are cleaned up
@@ -314,7 +314,7 @@ export default function (socket: EventEmitter, userId?: number) {
                             }
                         },
                         inputFiles: {
-                            input: `${directoryManager.userDataDirectory}/${userId}/imports/batchAccessMap.csv`
+                            input: getUploadedFilePath(userId, 'batchAccessMap')
                         }
                     });
                     await job.enqueue();

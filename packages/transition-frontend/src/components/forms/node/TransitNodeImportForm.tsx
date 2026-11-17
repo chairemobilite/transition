@@ -43,7 +43,7 @@ const NodesImportForm: React.FunctionComponent<NodeImportFormProps & WithTransla
     return (
         <FileImportForm
             pluralizedObjectsName={'nodes'}
-            fileNameWithExtension={'nodes.geojson'}
+            uploadKind="importNodes"
             acceptsExtension={'.json,.geojson'}
             label={props.t('main:GeojsonFile')}
             closeImporter={closeImporter}

@@ -5,7 +5,6 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import { EventEmitter } from 'events';
-import each from 'jest-each';
 
 import { fileManager } from '../../utils/filesystem/fileManager';
 import uploadRoutes from '../uploads.socketRoutes';
@@ -25,165 +24,122 @@ jest.mock('../../utils/filesystem/fileManager', () => ({
 }));
 const writeFileAbsoluteMock = fileManager.writeFileAbsolute as jest.MockedFunction<typeof fileManager.writeFileAbsolute>;
 const appendFileAbsoluteMock = fileManager.appendFileAbsolute as jest.MockedFunction<typeof fileManager.appendFileAbsolute>;
-const createDirectoryMock = fileManager.directoryManager.createDirectoryIfNotExistsAbsolute as jest.MockedFunction<typeof fileManager.directoryManager.createDirectoryIfNotExistsAbsolute>; 
+const createDirectoryMock = fileManager.directoryManager.createDirectoryIfNotExistsAbsolute as jest.MockedFunction<typeof fileManager.directoryManager.createDirectoryIfNotExistsAbsolute>;
 
 const socketStub = new EventEmitter();
 const importerMock = jest.fn();
+const objectImportMock = jest.fn().mockResolvedValue(true);
+// The event is named after the imported objects, not the kind of upload
+const importedEventListener = jest.fn();
+socketStub.on('importer.myObjectsImported', importedEventListener);
 const absoluteUserDir = '/absolute/user/dir';
-const customImportDir = 'someImportDir';
-uploadRoutes(socketStub as any, absoluteUserDir, {
-    test: {
-        type: 'function',
-        fct: importerMock
+const importDir = `${absoluteUserDir}/imports`;
+const customDir = `${absoluteUserDir}/custom`;
+uploadRoutes(
+    socketStub as any,
+    absoluteUserDir,
+    {
+        plain: { directory: importDir, fileName: 'plain.txt' },
+        imported: {
+            directory: customDir,
+            fileName: 'imported.zip',
+            importer: { type: 'function', fct: importerMock }
+        },
+        importObjects: {
+            directory: importDir,
+            fileName: 'objects.json',
+            importer: {
+                type: 'importerObject',
+                objectsName: 'myObjects',
+                object: { import: objectImportMock, attributes: { count: 3 } }
+            }
+        }
+    },
+    {
+        chunkSizeMB: 2,
+        overwriteExistingFile: true
     }
-}, {
-    chunkSizeMB: 2,
-    overwriteExistingFile: true,
-    uploadDirs: { 'someType': customImportDir}
-});
+);
+
+// Upload the chunks of a file and wait for the upload to be completed or in error
+const uploadChunks = (kind: string, chunks: Buffer[]): Promise<jest.Mock> =>
+    new Promise((resolve) => {
+        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
+            if (response.status === 'completed' || response.status === 'error') {
+                resolve(progressCallback);
+            }
+        });
+        chunks.forEach((chunk, chunkIndex) =>
+            socketStub.emit(
+                `uploadFileChunk.${kind}`,
+                chunk,
+                { chunkIndex, totalChunks: chunks.length },
+                progressCallback
+            )
+        );
+    });
 
 beforeEach(() => {
     jest.clearAllMocks();
-})
+});
+
+describe('Upload routes', () => {
+    test('Only the upload kinds have routes', () => {
+        expect(socketStub.listenerCount('uploadFileChunk.plain')).toEqual(1);
+        // Properties of all objects are not upload kinds
+        expect(socketStub.listenerCount('uploadFileChunk.constructor')).toEqual(0);
+        expect(socketStub.listenerCount('uploadFileChunk.__proto__')).toEqual(0);
+    });
+
+    test('Get the chunk size', () => {
+        const callback = jest.fn();
+        socketStub.emit('getChunkSize', callback);
+        expect(callback).toHaveBeenCalledWith(2 * 1024 * 1024);
+    });
+});
 
 describe('Upload file chunks', () => {
     // Mock some chunks
     const chunk1 = Buffer.from('chunk1content');
     const chunk2 = Buffer.from('chunk2content');
 
-    test('Save chunks correctly and finalize upload', async () => {
-        // Add a resolve function to be called when the socket route has finished
-        let resolveFct: undefined | ((val: unknown) => void) = undefined;
-        const promise = new Promise((resolve) => {
-            resolveFct = resolve;
-        });
-        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-            if (response.status === 'completed') {
-                resolveFct!(true);
-            }
-        });
+    test('Save chunks to the file of the kind and finalize upload', async () => {
+        const progressCallback = await uploadChunks('plain', [chunk1, chunk2]);
 
-        const filename = 'chunkedfile.txt';
-
-        // Emit first chunk
-        socketStub.emit('uploadFileChunk', chunk1, {
-            uploadType: 'test',
-            data: { filename },
-            chunkIndex: 0,
-            totalChunks: 2
-        }, progressCallback);
-
-        // Emit second chunk
-        socketStub.emit('uploadFileChunk', chunk2, {
-            uploadType: 'test',
-            data: { filename },
-            chunkIndex: 1,
-            totalChunks: 2
-        }, progressCallback);
-
-        await promise;
-
-        expect(createDirectoryMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports`);
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${filename}`, chunk1);
-        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${filename}`, chunk2);
+        expect(createDirectoryMock).toHaveBeenCalledWith(importDir);
+        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${importDir}/plain.txt`, chunk1);
+        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${importDir}/plain.txt`, chunk2);
         expect(progressCallback).toHaveBeenCalledWith({ status: 'uploading', progress: 0.5 });
         expect(progressCallback).toHaveBeenCalledWith({ status: 'completed' });
+        expect(importerMock).not.toHaveBeenCalled();
     });
 
-    test('Custom dir and trigger importer', async () => {
-        // Add a resolve function to be called when the socket route has finished
-        let resolveFct: undefined | ((val: unknown) => void) = undefined;
-        const promise = new Promise((resolve) => {
-            resolveFct = resolve;
-        });
-        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-            if (response.status === 'completed') {
-                resolveFct!(true);
-            }
-        });
+    test('Kind with an import function, called after the last chunk', async () => {
+        const progressCallback = await uploadChunks('imported', [chunk1, chunk2]);
 
-        const filename = 'chunkedfile.txt';
-
-        // Emit first chunk
-        socketStub.emit('uploadFileChunk', chunk1, {
-            uploadType: 'someType',
-            data: { filename, objects: 'test' },
-            chunkIndex: 0,
-            totalChunks: 2
-        }, progressCallback);
-
-        // Emit second chunk
-        socketStub.emit('uploadFileChunk', chunk2, {
-            uploadType: 'someType',
-            data: { filename, objects: 'test' },
-            chunkIndex: 1,
-            totalChunks: 2
-        }, progressCallback);
-
-        await promise;
-
-        expect(createDirectoryMock).toHaveBeenCalledWith(`${customImportDir}`);
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${customImportDir}/${filename}`, chunk1);
-        expect(fileManager.appendFileAbsolute).toHaveBeenCalledWith(`${customImportDir}/${filename}`, chunk2);
-        expect(importerMock).toHaveBeenCalled();
-        expect(progressCallback).toHaveBeenCalledWith({ status: 'completed' });
-    });
-
-    each([
-        ['../../../passwd', 'passwd'],
-        ['C://overwrite', 'overwrite'],
-        ['blabla/../some\\hello.bla', 'hello.bla']
-    ]).test('Unsanitized file name: %s => %s', async (unsanitizedFileName, expected) => {
-        // Add a resolve function to be called when the socket route has finished
-        let resolveFct: undefined | ((val: unknown) => void) = undefined;
-        const promise = new Promise((resolve, reject) => {
-            resolveFct = resolve;
-        });
-        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-            if (response.status === 'completed') {
-                resolveFct!(true);
-            }
-        });
-
-       // Emit first chunk
-       socketStub.emit('uploadFileChunk', chunk1, {
-            uploadType: 'test',
-            data: { filename: unsanitizedFileName },
-            chunkIndex: 0,
-            totalChunks: 2
-        }, progressCallback);
-
-        // Emit second chunk
-        socketStub.emit('uploadFileChunk', chunk2, {
-            uploadType: 'test',
-            data: { filename: unsanitizedFileName },
-            chunkIndex: 1,
-            totalChunks: 2
-        }, progressCallback);
-
-        await promise;
-
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${expected}`, chunk1);
-        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${expected}`, chunk2);
-        expect(progressCallback).toHaveBeenCalledWith({ status: 'uploading', progress: 0.5 });
+        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${customDir}/imported.zip`, chunk1);
+        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${customDir}/imported.zip`, chunk2);
+        expect(importerMock).toHaveBeenCalledTimes(1);
+        expect(importerMock).toHaveBeenCalledWith(socketStub, absoluteUserDir, `${customDir}/imported.zip`);
         expect(progressCallback).toHaveBeenCalledWith({ status: 'completed' });
     });
 
     test('File in a single chunk', async () => {
-        const progressCallback = await new Promise<jest.Mock>((resolve) => {
-            const callback = jest.fn().mockImplementation(() => resolve(callback));
-            socketStub.emit('uploadFileChunk', chunk1, {
-                uploadType: 'test',
-                data: { filename: 'singlechunk.txt' },
-                chunkIndex: 0,
-                totalChunks: 1
-            }, callback);
-        });
+        const progressCallback = await uploadChunks('plain', [chunk1]);
 
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/singlechunk.txt`, chunk1);
+        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${importDir}/plain.txt`, chunk1);
         expect(appendFileAbsoluteMock).not.toHaveBeenCalled();
         expect(progressCallback).toHaveBeenCalledTimes(1);
         expect(progressCallback).toHaveBeenCalledWith({ status: 'completed' });
+    });
+
+    test('Kind with an importer object', async () => {
+        const imported = new Promise((resolve) => importedEventListener.mockImplementationOnce(resolve));
+        await uploadChunks('importObjects', [chunk1, chunk2]);
+        const importedAttributes = await imported;
+
+        expect(objectImportMock).toHaveBeenCalledWith(`${importDir}/objects.json`);
+        expect(importedAttributes).toEqual({ count: 3 });
     });
 
     test('Arbitrary error during import', async () => {
@@ -192,92 +148,29 @@ describe('Upload file chunks', () => {
         importerMock.mockImplementationOnce(() => {
             throw new Error('Some error');
         });
-        const progressCallback = await new Promise<jest.Mock>((resolve) => {
-            const callback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-                if (response.status === 'error') {
-                    resolve(callback);
-                }
-            });
-            socketStub.emit('uploadFileChunk', chunk1, {
-                uploadType: 'someType',
-                data: { filename: 'importedfile.txt', objects: 'test' },
-                chunkIndex: 0,
-                totalChunks: 1
-            }, callback);
-        });
+        const progressCallback = await uploadChunks('imported', [chunk1]);
 
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${customImportDir}/importedfile.txt`, chunk1);
-        expect(importerMock).toHaveBeenCalled();
         expect(progressCallback).toHaveBeenNthCalledWith(1, { status: 'completed' });
         expect(progressCallback).toHaveBeenNthCalledWith(2, { status: 'error', error: 'ErrorUploadingChunk' });
+        expect(importerMock).toHaveBeenCalled();
     });
 
     test('Error writing first chunk', async () => {
-        // Add a resolve function to be called when the socket route has finished
-        let resolveFct: undefined | ((val: unknown) => void) = undefined;
-        const promise = new Promise((resolve) => {
-            resolveFct = resolve;
-        });
-        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-            expect(response).toEqual({ status: 'error', error: 'CannotWriteChunk' });
-            resolveFct!(true);
-        });
-
-        // Return null when writing file for first chunk
         writeFileAbsoluteMock.mockReturnValueOnce(null);
-        const filename = 'chunkedfile.txt';
+        const progressCallback = await uploadChunks('plain', [chunk1]);
 
-        socketStub.emit('uploadFileChunk', chunk1, {
-            uploadType: 'test',
-            data: { filename },
-            chunkIndex: 0,
-            totalChunks: 2
-        }, progressCallback);
-
-        await promise;
-
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${filename}`, chunk1);
+        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${importDir}/plain.txt`, chunk1);
         expect(progressCallback).toHaveBeenCalledWith({ status: 'error', error: 'CannotWriteChunk' });
     });
 
     test('Error appending subsequent chunk', async () => {
-        // Add a resolve function to be called when the socket route has finished
-        let resolveFct: undefined | ((val: unknown) => void) = undefined;
-        const promise = new Promise((resolve) => {
-            resolveFct = resolve;
-        });
-        const progressCallback = jest.fn().mockImplementation((response: FileUploadStatus) => {
-            if (response.status === 'error') {
-                resolveFct!(true);
-            }
-        });
-
-        const filename = 'chunkedfile.txt';
-
         appendFileAbsoluteMock.mockReturnValueOnce(null);
+        const progressCallback = await uploadChunks('imported', [chunk1, chunk2]);
 
-        // Emit first chunk
-        socketStub.emit('uploadFileChunk', chunk1, {
-            uploadType: 'test',
-            data: { filename },
-            chunkIndex: 0,
-            totalChunks: 2
-        }, progressCallback);
-
-        // Emit second chunk
-        socketStub.emit('uploadFileChunk', chunk2, {
-            uploadType: 'test',
-            data: { filename },
-            chunkIndex: 1,
-            totalChunks: 2
-        }, progressCallback);
-
-        await promise;
-
-        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${filename}`, chunk1);
-        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${absoluteUserDir}/imports/${filename}`, chunk2);
+        expect(writeFileAbsoluteMock).toHaveBeenCalledWith(`${customDir}/imported.zip`, chunk1);
+        expect(appendFileAbsoluteMock).toHaveBeenCalledWith(`${customDir}/imported.zip`, chunk2);
         expect(progressCallback).toHaveBeenCalledWith({ status: 'uploading', progress: 0.5 });
         expect(progressCallback).toHaveBeenCalledWith({ status: 'error', error: 'CannotWriteChunk' });
+        expect(importerMock).not.toHaveBeenCalled();
     });
-
 });

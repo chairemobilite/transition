@@ -5,12 +5,13 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 
-export type FileUploadOptions = {
-    uploadType: string;
-    data: {
-        objects: string;
-        filename: string;
-    };
+/**
+ * Information sent with each chunk of an uploaded file: the position of the
+ * chunk in the file
+ */
+export type UploadChunkInfo = {
+    chunkIndex: number;
+    totalChunks: number;
 };
 
 export type FileUploadStatus =

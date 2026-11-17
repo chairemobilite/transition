@@ -38,7 +38,7 @@ const ServicesImportForm: React.FunctionComponent<ServicesImportFormProps & With
     return (
         <FileImportForm
             pluralizedObjectsName={'services'}
-            fileNameWithExtension={'services.json'}
+            uploadKind="importServices"
             label={props.t('main:JsonFile')}
             closeImporter={closeImporter}
         />

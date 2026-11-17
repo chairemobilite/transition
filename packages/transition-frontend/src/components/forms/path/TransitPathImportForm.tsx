@@ -52,7 +52,7 @@ const PathsImportForm: React.FunctionComponent<PathImportFormProps & WithTransla
     return (
         <FileImportForm
             pluralizedObjectsName={'paths'}
-            fileNameWithExtension={'paths.geojson'}
+            uploadKind="importPaths"
             acceptsExtension={'.json,.geojson'}
             label={props.t('main:GeojsonFile')}
             closeImporter={closeImporter}
