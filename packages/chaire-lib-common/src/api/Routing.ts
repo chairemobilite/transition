@@ -15,12 +15,12 @@ https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/types/osrm/index.
 import type { RoutingMode } from '../config/routingModes';
 import type { TripRoutingQueryAttributes } from '../services/routing/types';
 
-interface TransitionRoutingOptions {
+type TransitionRoutingOptions = {
     mode: RoutingMode;
     points: GeoJSON.Feature<GeoJSON.Point>[];
     routingAttributes?: TripRoutingQueryAttributes;
     withAlternatives?: boolean;
-}
+};
 
 /**
  * Options of a match query. The geometries of the results are always GeoJSON,
