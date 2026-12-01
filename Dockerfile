@@ -9,6 +9,8 @@ WORKDIR /app
 # Install all the json package dependencies in an intermediary image. To do so, we copy each package.json files
 # and run yarn install which will download all the listed packages in the image.
 COPY package.json yarn.lock .yarnrc.yml ./
+# Yarn needs the extra plugins that are configured
+COPY .yarn/plugins .yarn/plugins
 COPY ./packages/chaire-lib-backend/package.json ./packages/chaire-lib-backend/package.json
 COPY ./packages/chaire-lib-common/package.json ./packages/chaire-lib-common/package.json
 COPY packages/chaire-lib-frontend packages/chaire-lib-frontend
