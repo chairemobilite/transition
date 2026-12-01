@@ -40,7 +40,7 @@
         "express-session": "^1.18.2",
         "fflate": "^0.8.3",
         "geobuf": "^4.0.0",
-        "glob": "^14.0.4",
+        "glob": "^14.0.6",
         "inquirer-file-selector": "^1.0.1",
         "knex": "^3.3.0",
         "knex-postgis": "^0.14.3",
