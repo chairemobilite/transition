@@ -16,6 +16,8 @@ import type { RootState } from '../../store/configureStore';
 export type HeaderProps = {
     path: string;
     appName: string;
+    /** Set to false to hide the login link, for example when the login page cannot be reached yet */
+    showLogin?: boolean;
 };
 
 type UserProps = {
@@ -127,7 +129,7 @@ const User: React.FC<UserProps> = ({ user }) => {
     );
 };
 
-const Header: React.FC<HeaderProps> = ({ path }) => {
+const Header: React.FC<HeaderProps> = ({ path, showLogin = true }) => {
     const navigate = useNavigate();
     const dispatch = useDispatch<ThunkDispatch<RootState, unknown, Action>>();
     const { t, i18n } = useTranslation('menu');
@@ -162,7 +164,7 @@ const Header: React.FC<HeaderProps> = ({ path }) => {
                                     </NavLink>
                                 </li>
                             ))}
-                        {!user && path !== '/login' && config.showLogin !== false && (
+                        {!user && path !== '/login' && showLogin && config.showLogin !== false && (
                             <li className="tr__top-menu-element">
                                 <NavLink className="menu-button" to="/login">
                                     {t('menu:login')}
