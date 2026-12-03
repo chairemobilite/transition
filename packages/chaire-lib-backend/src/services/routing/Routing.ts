@@ -180,7 +180,9 @@ export class Routing {
         } catch (error) {
             const origDestStr = `${routingAttributes.originGeojson.geometry.coordinates.join(',')} to ${routingAttributes.destinationGeojson.geometry.coordinates.join(',')}`;
             console.error(
-                `tripRouting: Error routing single mode ${routingMode} for ${origDestStr}:`,
+                'tripRouting: Error routing single mode %s for %s:',
+                routingMode,
+                origDestStr,
                 TrError.isTrError(error) ? error.getCode() : error
             );
             return {
