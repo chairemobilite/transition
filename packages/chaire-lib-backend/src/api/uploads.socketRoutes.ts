@@ -107,37 +107,13 @@ export default function (
         return saveToFile;
     };
 
-    // Handle file uploads of complete files
-    socket.on(
-        'uploadFile',
-        (file, options: FileUploadOptions, progressCallback: (response: FileUploadStatus) => void) => {
-            try {
-                const saveToFile = prepareUploadFileAndDir(options);
-
-                // save the content to the disk
-                const writeResult = fileManager.writeFileAbsolute(saveToFile, file);
-                progressCallback(
-                    writeResult === null ? { status: 'error', error: 'CannotWriteFile' } : { status: 'completed' }
-                );
-
-                // Import the file if necessary
-                if (writeResult) {
-                    // Import the file if necessary
-                    handleFileImport(options, saveToFile);
-                }
-            } catch (error) {
-                console.error('Error uploading file', error);
-                progressCallback({ status: 'error', error: 'ErrorUploadingFile' });
-            }
-        }
-    );
-
     // Get the chunk size for upload from the server
     socket.on('getChunkSize', (callback: (chunkSize: number) => void) => {
         callback(allOptions.chunkSizeMB * 1024 * 1024); // Send chunk size in bytes
     });
 
-    // Handle chunked file uploads
+    // Handle file uploads. Clients send files in chunks, even small files, so
+    // there is only one way to save and import uploaded files.
     socket.on(
         'uploadFileChunk',
         (
