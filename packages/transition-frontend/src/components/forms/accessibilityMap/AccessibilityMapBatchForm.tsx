@@ -34,7 +34,7 @@ import type { TranslatableMessage } from 'chaire-lib-common/lib/utils/Translatab
 import BatchAttributesSelection from './widgets/BatchAttributesSelection';
 import { BatchAccessibilityMapCalculator } from '../../../services/accessibilityMap/BatchAccessibilityMapCalculator';
 import ExecutableJobComponent from '../../parts/executableJob/ExecutableJobComponent';
-import type { FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
+import { uploadFileInChunks } from 'chaire-lib-frontend/lib/services/fileUpload';
 
 export interface BatchAccessibilityMapFormProps {
     routingEngine: TransitAccessibilityMapRouting;
@@ -64,7 +64,6 @@ class AccessibilityMapBatchForm extends ChangeEventsForm<
     BatchAccessibilityMapFormProps & WithTranslation,
     BatchAccessibilityMapFormState
 > {
-    // FIXME Convert to function component to allow to use the useFileUploader hook
     constructor(props: BatchAccessibilityMapFormProps & WithTranslation) {
         super(props);
 
@@ -115,38 +114,19 @@ class AccessibilityMapBatchForm extends ChangeEventsForm<
 
     async onUploadCsv() {
         if (this.state.csvFile) {
-            const file = this.state.csvFile;
-            const reader = new FileReader();
-
-            reader.onload = () => {
-                serviceLocator.socketEventManager.emit(
-                    'uploadFile',
-                    file,
-                    {
-                        uploadType: 'imports',
-                        data: {
-                            objects: 'csv',
-                            filename: 'batchAccessMap.csv'
-                        }
-                    },
-                    (response: FileUploadStatus) => {
-                        console.log('Batch accessibility map upload status', response);
-                        if (response.status === 'completed') {
-                            this.setState((_oldState) => {
-                                return {
-                                    csvUploadedToServer: true
-                                };
-                            });
-                        }
-                    }
-                );
-            };
-
-            reader.onerror = () => {
-                this.setState({ errors: ['Failed to read the file'] });
-            };
-
-            reader.readAsArrayBuffer(file);
+            const response = await uploadFileInChunks(this.state.csvFile, {
+                uploadType: 'imports',
+                data: {
+                    objects: 'csv',
+                    filename: 'batchAccessMap.csv'
+                }
+            });
+            console.log('Batch accessibility map upload status', response);
+            if (response.status === 'completed') {
+                this.setState({ csvUploadedToServer: true });
+            } else {
+                this.setState({ errors: ['Failed to upload the file'] });
+            }
         }
     }
 
