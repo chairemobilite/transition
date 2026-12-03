@@ -11,6 +11,7 @@ import isAuthorized, { UserSubject, isAdmin } from '../services/auth/authorizati
 import { getAvailableRoles } from '../services/auth/userPermissions';
 import { userAuthModel } from '../services/auth/userAuthModel';
 import type { UserAttributes } from '../services/users/user';
+import type { UserFilter } from '../models/db/users.db.queries';
 
 const router = express.Router();
 
@@ -20,16 +21,18 @@ router.use(isAuthorized({ [UserSubject]: ['read', 'update'] }));
 
 router.get('/usersList', async (req: Request, res: Response) => {
     try {
-        const { pageIndex, pageSize, ...filters } = req.query;
+        const { pageIndex, pageSize, email, username } = req.query;
         const page = typeof pageIndex === 'string' ? parseInt(pageIndex) || 0 : 0;
         const queryPageSize = typeof pageSize === 'string' ? parseInt(pageSize) : undefined;
 
-        const actualFilters: { [key: string]: string } = {};
-        Object.keys(filters).forEach((key) => {
-            if (typeof filters[key] === 'string') {
-                actualFilters[key] = filters[key] as string;
-            }
-        });
+        // Only copy the supported filters, other query parameters are ignored
+        const actualFilters: UserFilter = {};
+        if (typeof email === 'string') {
+            actualFilters.email = email;
+        }
+        if (typeof username === 'string') {
+            actualFilters.username = username;
+        }
         const response = await Users.getAllMatching({
             pageIndex: page,
             pageSize: Number.isNaN(queryPageSize) ? undefined : queryPageSize,
