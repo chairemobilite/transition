@@ -8,6 +8,7 @@ import request from 'supertest';
 import express from 'express';
 import router from '../admin.routes';
 import { userAuthModel } from '../../services/auth/userAuthModel';
+import Users from '../../services/users/users';
 
 const defaultBackendUser = {
     id: 1,
@@ -60,6 +61,9 @@ const currentUserToEdit = {
 } as any;
 getByUuidSpy.mockResolvedValue(currentUserToEdit);
 
+const getAllMatchingSpy = jest.spyOn(Users, 'getAllMatching');
+getAllMatchingSpy.mockResolvedValue({ users: [], totalCount: 0 });
+
 const app = express();
 app.use(express.json());
 app.use('/api/admin', router);
@@ -68,6 +72,55 @@ beforeEach(() => {
     currentBackendUser = defaultBackendUser;
     jest.clearAllMocks();
 })
+
+describe('usersList route', () => {
+
+    it('Should pass the paging and supported filters to the users query', async () => {
+        const response = await request(app).get('/api/admin/usersList')
+            .query({ pageIndex: '2', pageSize: '10', email: 'foo@bar', username: 'foo' });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual(expect.objectContaining({ status: 'success', totalCount: 0, users: [] }));
+        expect(getAllMatchingSpy).toHaveBeenCalledWith({
+            pageIndex: 2,
+            pageSize: 10,
+            filter: { email: 'foo@bar', username: 'foo' }
+        });
+    });
+
+    it('Should ignore unsupported and non-string filters', async () => {
+        // Query parameters chosen to cover the cases that should be ignored:
+        // - `__proto__`, `constructor` and `toString` are the keys that could
+        //   alter the filter object's prototype or built-in methods if copied
+        //   as is (remote property injection)
+        // - `is_admin` is a field of `UserFilter`, but it is a boolean and
+        //   cannot come from the query string
+        // - `other` is an arbitrary unknown filter
+        // - `email` is repeated, so it is parsed as an array, not a string
+        const response = await request(app)
+            .get('/api/admin/usersList?__proto__=polluted&constructor=foo&toString=bar&is_admin=true&other=value&email=a&email=b');
+
+        expect(response.status).toBe(200);
+        expect(getAllMatchingSpy).toHaveBeenCalledWith({
+            pageIndex: 0,
+            pageSize: undefined,
+            filter: {}
+        });
+        // Make sure the filter object is a plain object without own properties other than the supported filters
+        const filter = getAllMatchingSpy.mock.calls[0][0]!.filter!;
+        expect(Object.getPrototypeOf(filter)).toBe(Object.prototype);
+        expect(Object.keys(filter)).toEqual([]);
+    });
+
+    it('Should return 500 error if an error occurs', async () => {
+        getAllMatchingSpy.mockRejectedValueOnce(new Error('Error getting users'));
+
+        const response = await request(app).get('/api/admin/usersList');
+
+        expect(response.status).toBe(500);
+        expect(response.body).toEqual({ status: 'Error' });
+    });
+});
 
 describe('updateUser route', () => {
 
