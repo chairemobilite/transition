@@ -188,6 +188,7 @@ export default function (socket: EventEmitter, userId?: number) {
             async (
                 parameters: BatchRoutingOdDemandFromCsvAttributes,
                 transitRoutingAttributes: BatchCalculationParameters,
+                calculationName: string,
                 callback
             ) => {
                 try {
@@ -215,6 +216,7 @@ export default function (socket: EventEmitter, userId?: number) {
                     const job: ExecutableJob<BatchRouteJobType> = await ExecutableJob.createJob({
                         user_id: userId,
                         type: 'batchRoute',
+                        name: calculationName,
                         data: {
                             parameters: {
                                 demandAttributes: parameters.fileAndMapping.fieldMappings,
@@ -245,6 +247,7 @@ export default function (socket: EventEmitter, userId?: number) {
                     status: Status.Status<{
                         parameters: BatchCalculationParameters;
                         demand: BatchRoutingOdDemandFromCsvAttributes;
+                        calculationName?: string;
                     }>
                 ) => void
             ) => {
@@ -284,7 +287,8 @@ export default function (socket: EventEmitter, userId?: number) {
                     callback(
                         Status.createOk({
                             parameters: attributes.transitRoutingAttributes,
-                            demand: demand.getCurrentFileAndMapping()!
+                            demand: demand.getCurrentFileAndMapping()!,
+                            calculationName: batchRouteJob.attributes.name
                         })
                     );
                 } catch (error) {
@@ -307,6 +311,7 @@ export default function (socket: EventEmitter, userId?: number) {
                     const job = await ExecutableJob.createJob({
                         user_id: userId,
                         type: 'batchAccessMap',
+                        name: parameters.calculationName,
                         data: {
                             parameters: {
                                 batchAccessMapAttributes: parameters,

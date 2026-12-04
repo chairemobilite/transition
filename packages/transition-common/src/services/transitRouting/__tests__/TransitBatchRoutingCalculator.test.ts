@@ -19,7 +19,7 @@ const defaultResponse = {
     warnings: [],
     errors: []
 };
-const batchRouteSocketMock = jest.fn().mockImplementation((parameters, transitRoutingAttributes, callback) => callback(Status.createOk(defaultResponse)));
+const batchRouteSocketMock = jest.fn().mockImplementation((parameters, transitRoutingAttributes, calculationName, callback) => callback(Status.createOk(defaultResponse)));
 
 socketMock.on(TrRoutingConstants.BATCH_ROUTE, batchRouteSocketMock);
 serviceLocator.addService('socketEventManager', socketMock);
@@ -64,21 +64,29 @@ describe('Test Calculate', () => {
     };
 
     test('Calculate with valid values', async () => {
-        const result = await TransitBatchRoutingCalculator.calculate(defaultDemand, defaultQueryParams);
+        const result = await TransitBatchRoutingCalculator.calculate(defaultDemand, defaultQueryParams, '');
         expect(result).toEqual(defaultResponse);
 
         expect(batchRouteSocketMock).toHaveBeenCalledTimes(1);
-        expect(batchRouteSocketMock).toHaveBeenCalledWith( defaultDemandAttributes, defaultQueryParams, expect.anything())
+        expect(batchRouteSocketMock).toHaveBeenCalledWith( defaultDemandAttributes, defaultQueryParams, '', expect.anything())
+    });
+
+    test('Calculate with a calculation name', async () => {
+        const result = await TransitBatchRoutingCalculator.calculate(defaultDemand, defaultQueryParams, 'My calculation');
+        expect(result).toEqual(defaultResponse);
+
+        expect(batchRouteSocketMock).toHaveBeenCalledTimes(1);
+        expect(batchRouteSocketMock).toHaveBeenCalledWith(defaultDemandAttributes, defaultQueryParams, 'My calculation', expect.anything());
     });
 
     test('Calculate with valid values, but server error', async () => {
-        batchRouteSocketMock.mockImplementationOnce((_parameters, _transitRoutingAttributes, callback) => callback(Status.createError('arbitrary error')))
-        await expect(async () => await TransitBatchRoutingCalculator.calculate(defaultDemand, defaultQueryParams))
+        batchRouteSocketMock.mockImplementationOnce((_parameters, _transitRoutingAttributes, _calculationName, callback) => callback(Status.createError('arbitrary error')))
+        await expect(async () => await TransitBatchRoutingCalculator.calculate(defaultDemand, defaultQueryParams, ''))
             .rejects
             .toThrow('cannot calculate transit batch route with trRouting: arbitrary error');
 
         expect(batchRouteSocketMock).toHaveBeenCalledTimes(1);
-        expect(batchRouteSocketMock).toHaveBeenCalledWith( defaultDemandAttributes, defaultQueryParams, expect.anything())
+        expect(batchRouteSocketMock).toHaveBeenCalledWith( defaultDemandAttributes, defaultQueryParams, '', expect.anything())
     });
 
     test('Calculate with invalid demand parameters', async () => {
@@ -92,7 +100,7 @@ describe('Test Calculate', () => {
             csvFields: []
         }
         const invalidDemand = new TransitOdDemandFromCsv(invalidDemandConfiguration as any);
-        await expect(async () => await TransitBatchRoutingCalculator.calculate(invalidDemand, defaultQueryParams))
+        await expect(async () => await TransitBatchRoutingCalculator.calculate(invalidDemand, defaultQueryParams, ''))
             .rejects
             .toThrow('cannot calculate transit batch route: the CSV file data is invalid');
 
@@ -104,7 +112,7 @@ describe('Test Calculate', () => {
         const invalidQueryParams = {
             minWaitingTimeSeconds: 180,
         }
-        await expect(async () => await TransitBatchRoutingCalculator.calculate(defaultDemand, invalidQueryParams as any))
+        await expect(async () => await TransitBatchRoutingCalculator.calculate(defaultDemand, invalidQueryParams as any, ''))
             .rejects
             .toThrow('cannot calculate transit batch route: the routing parameters are invalid');
 

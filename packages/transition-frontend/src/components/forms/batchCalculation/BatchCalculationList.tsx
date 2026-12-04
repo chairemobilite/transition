@@ -23,6 +23,7 @@ interface BatchCalculationListProps extends WithTranslation {
         parameters: BatchCalculationParameters;
         demand: BatchRoutingOdDemandFromCsvAttributes;
         csvFields: string[];
+        calculationName?: string;
     }) => void;
 }
 
