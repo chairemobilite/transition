@@ -13,9 +13,6 @@ import { randomUUID } from 'crypto';
 import type GeoJSON from 'geojson';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import type { Knex } from 'knex';
-import { union } from 'lodash';
-import { table } from 'console';
-import { FeatureCollection } from 'geojson';
 
 interface GeometryUnionQueryResult {
     rows: Array<{ geometry_json: string | null }>;
