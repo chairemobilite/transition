@@ -18,6 +18,7 @@ import simulationsSocketRoutes from './simulations.socketRoutes';
 import transitSocketRoutesNew from './transit.socketRoutes';
 import transitObjectsSocketRoutes from './transitObjects.socketRoutes';
 import transitPathsSocketRoutes from './transitPaths.socketRoutes';
+import transitObjecAccessSocketRoutes from './transitObjectsSocketRoutes';
 import placesSocketRoutes from './places.socketRoutes';
 import jobsSocketRoutes from './jobs.socketRoutes';
 import osmSocketRoutes from './osm.socketRoutes';
@@ -38,6 +39,7 @@ export default function (socket: EventEmitter, userId?: number) {
 
     // Routes only to add if there is an authenticated user
     if (userId !== undefined) {
+        transitObjecAccessSocketRoutes(socket, userId);
         gtfsSocketRoutes(socket, userId);
         jobsSocketRoutes(socket, userId);
         if (isSocketIo(socket)) {
