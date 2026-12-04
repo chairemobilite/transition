@@ -7,7 +7,7 @@
 import { pathGeographyUtils as PathGeographyUtils, default as updateGeography, PathGeographyResults } from '../PathGeographyUtils';
 import { TransitObjectStub, GenericCollectionStub } from '../../__tests__/TransitObjectStub';
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
 import { kphToMps } from 'chaire-lib-common/lib/utils/PhysicsUtils';
 jest.mock('../PathGeographyGenerator');
@@ -131,7 +131,7 @@ test('updateGeography drops waypoints when the mode disallows them', async () =>
         ]
     };
     const mockRoute = jest.fn().mockResolvedValue(matching);
-    const engineService = routingServiceManager.getRoutingServiceForEngine('engine');
+    const engineService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
     const manualService = routingServiceManager.getRoutingServiceForEngine('manual');
     const previousEngineMapMatch = engineService.mapMatch;
     const previousManualMapMatch = manualService.mapMatch;
@@ -472,7 +472,7 @@ test('Get Routing Segments', async () => {
 });
 
 test('Route Segments', async () => {
-    const mockRouteEngine = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').mapMatch
+    const mockRouteEngine = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).mapMatch
     const mockRouteManual = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('manual').mapMatch;
 
     /* Simple 3 nodes path */
@@ -569,7 +569,7 @@ test('Get Path Geography', async () => {
     const mockRouteEngine = jest.fn();
     const mockRouteManual = jest.fn().mockImplementation(() => console.log("something"));
     // Mock routing services functions
-    routingServiceManager.getRoutingServiceForEngine('engine').mapMatch = mockRouteEngine;
+    routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).mapMatch = mockRouteEngine;
     routingServiceManager.getRoutingServiceForEngine('manual').mapMatch = mockRouteManual;
 
     /* Test with a 3 segments path */
@@ -724,7 +724,7 @@ test('Update Geography', async () => {
     const mockRouteEngine = jest.fn();
     const mockRouteManual = jest.fn().mockImplementation(() => console.log("something"));
     // Mock routing services functions
-    routingServiceManager.getRoutingServiceForEngine('engine').mapMatch = mockRouteEngine;
+    routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).mapMatch = mockRouteEngine;
     routingServiceManager.getRoutingServiceForEngine('manual').mapMatch = mockRouteManual;
 
     /* Test with a 3 segments path */
@@ -889,7 +889,7 @@ test('Update Geography with manual routing type for terminal nodes', async () =>
     const mockRouteEngine = jest.fn();
     const mockRouteManual = jest.fn();
     // Mock routing services functions
-    routingServiceManager.getRoutingServiceForEngine('engine').mapMatch = mockRouteEngine;
+    routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).mapMatch = mockRouteEngine;
     routingServiceManager.getRoutingServiceForEngine('manual').mapMatch = mockRouteManual;
 
     /* Test with a path where one of the terminal nodes has a 'manual' routing type */

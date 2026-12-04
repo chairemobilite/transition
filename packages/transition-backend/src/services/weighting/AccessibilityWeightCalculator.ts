@@ -9,6 +9,7 @@ import type GeoJSON from 'geojson';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
 
 import transitNodesDbQueries from '../../models/db/transitNodes.db.queries';
@@ -243,7 +244,7 @@ export class AccessibilityWeightCalculator {
                 maxBirdDistance: 0,
                 maxNetworkDistance: 0,
                 maxTravelTime: 0,
-                routingService: routingServiceManager.getRoutingServiceForEngine('engine')
+                routingService: routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE)
             });
         }
 
@@ -276,7 +277,7 @@ export class AccessibilityWeightCalculator {
             maxBirdDistance,
             maxNetworkDistance,
             maxTravelTime,
-            routingService: routingServiceManager.getRoutingServiceForEngine('engine')
+            routingService: routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE)
         });
     }
 

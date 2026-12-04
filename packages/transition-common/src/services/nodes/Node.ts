@@ -18,7 +18,7 @@ import type Saveable from 'chaire-lib-common/lib/utils/objects/Saveable';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import { metersToMapboxPixelsAtMaxZoom } from 'chaire-lib-common/lib/utils/geometry/ConversionUtils';
 import type { EventEmitter } from 'events';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import type { RoutingMode } from 'chaire-lib-common/lib/config/routingModes';
 import type {
     PlaceCategory,
@@ -225,7 +225,7 @@ export class Node extends GenericPlace<NodeAttributes> implements Saveable {
     }
 
     private async getOsrmRoutingTableFrom(mode, allNodes): Promise<any> {
-        const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+        const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
         return await routingService.tableFrom({ mode, origin: this.toGeojson(), destinations: allNodes });
     }
 
@@ -253,7 +253,7 @@ export class Node extends GenericPlace<NodeAttributes> implements Saveable {
         const allNodes = this._collectionManager?.get('nodes').getFeatures() || [];
         const resultsByNodeId = {};
         // TODO: Replace with RoutingService function call, to not directly depend on OSRM
-        const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+        const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
         const routingResultJson = await routingService.tableTo({
             mode,
             origins: allNodes,

@@ -9,6 +9,7 @@ import GeoJSON from 'geojson';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import { RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 
 // Mock database and related modules BEFORE importing anything that uses them
 // Mock knex-postgis first to prevent initialization errors when transitNodes.db.queries loads
@@ -54,7 +55,7 @@ const mockedGetPOIsWithinBirdDistanceFromPoint = getPOIsWithinBirdDistanceFromPo
 const mockedGetPOIsWithinBirdDistanceFromNodes = getPOIsWithinBirdDistanceFromNodes as jest.MockedFunction<typeof getPOIsWithinBirdDistanceFromNodes>;
 const mockedGetPOIsWithinBirdDistanceFromPlaces = getPOIsWithinBirdDistanceFromPlaces as jest.MockedFunction<typeof getPOIsWithinBirdDistanceFromPlaces>;
 // Use RoutingServiceManagerMock like other tests do
-const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').tableFrom;
+const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).tableFrom;
 // Get the mocked collection function from the imported module
 const mockCollection = transitNodesDbQueries.collection as jest.MockedFunction<typeof transitNodesDbQueries.collection>;
 

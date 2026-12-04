@@ -5,7 +5,7 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import type { TransferableNodes } from 'transition-common/lib/services/nodes/Node';
 import type TransitNode from 'transition-common/lib/services/nodes/Node';
@@ -47,7 +47,7 @@ const getTransferableNodeOsrm = async (
         walkingDistancesMeters: []
     };
 
-    const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+    const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
     const routingResultJson =
         direction === 'from'
             ? await routingService.tableFrom({
