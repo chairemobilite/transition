@@ -696,7 +696,8 @@ describe('Testing API endpoints', () => {
                     walkingSpeedMps: 5.0 / 3.6,
                     scenarioId,
                     calculatePois: false,
-                    calculatePopulation: false
+                    calculatePopulation: false,
+                    polygonCalculationMethod: 'buffer'
                 }
             };
 
@@ -745,7 +746,8 @@ describe('Testing API endpoints', () => {
                     walkingSpeedMps: 5.0 / 3.6,
                     scenarioId,
                     calculatePois: false,
-                    calculatePopulation: false
+                    calculatePopulation: false,
+                    polygonCalculationMethod: 'buffer'
                 }
             };
 

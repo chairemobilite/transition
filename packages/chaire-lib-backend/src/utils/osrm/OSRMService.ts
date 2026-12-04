@@ -38,6 +38,10 @@ class OSRMService {
         return this.getMode(parameters.mode).tableTo(parameters);
     }
 
+    public getSupportedCalculations(): RoutingService.RoutingCalculationMethod[] {
+        return ['route', 'mapMatch', 'tableFrom', 'tableTo'];
+    }
+
     public registerMode(mode: RoutingMode, instance: OSRMMode) {
         //TODO Warn when overwriting a mode
         //TODO Validate that OSRMMode contains the same RoutingMode as mode

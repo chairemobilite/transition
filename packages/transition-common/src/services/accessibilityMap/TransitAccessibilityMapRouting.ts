@@ -22,6 +22,8 @@ export const MIN_WALKING_SPEED_KPH = 2.0;
 export const MAX_WALKING_SPEED_KPH = 10.0;
 const MIN_MAX_ACCESS_EGRESS_TRAVEL_TIME_MINUTES = 1;
 
+export type AccessibilityPolygonCalculationMethod = 'buffer' | 'isochrone';
+
 export interface AccessibilityMapCalculationAttributes extends GenericAttributes {
     departureTimeSecondsSinceMidnight?: number;
     arrivalTimeSecondsSinceMidnight?: number;
@@ -35,6 +37,7 @@ export interface AccessibilityMapCalculationAttributes extends GenericAttributes
     calculatePois?: boolean;
     calculatePopulation?: boolean;
     populationDataSourceName?: string;
+    polygonCalculationMethod?: AccessibilityPolygonCalculationMethod;
 }
 
 export type AccessibilityMapAttributes = AccessibilityMapCalculationAttributes & TransitQueryAttributes;

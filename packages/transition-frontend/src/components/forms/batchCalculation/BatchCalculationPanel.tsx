@@ -11,9 +11,10 @@ import BatchCalculationList from './BatchCalculationList';
 import BatchCalculationForm from './BatchCalculationForm';
 import type { BatchCalculationParameters } from 'transition-common/lib/services/batchCalculation/types';
 import type { BatchRoutingOdDemandFromCsvAttributes } from 'transition-common/lib/services/transitDemand/types';
+import { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 export interface CalculationPanelPanelProps {
-    availableRoutingModes?: string[];
+    availableRoutingCapabilities?: RoutingEngineCapabilities[];
 }
 
 const CalculationPanel: React.FunctionComponent<CalculationPanelPanelProps> = (props: CalculationPanelPanelProps) => {
@@ -57,7 +58,7 @@ const CalculationPanel: React.FunctionComponent<CalculationPanelPanelProps> = (p
             {isNewAnalysis === false && <BatchCalculationList onNewAnalysis={onNewAnalysis} />}
             {isNewAnalysis && (
                 <BatchCalculationForm
-                    availableRoutingModes={props.availableRoutingModes}
+                    availableRoutingCapabilities={props.availableRoutingCapabilities}
                     initialValues={initialValues}
                     // TODO This function should receive some parameter, whether it is cancelled or a calculation is pending.
                     onEnd={() => setIsNewAnalysis(false)}

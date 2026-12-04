@@ -11,6 +11,7 @@ import type * as Status from 'chaire-lib-common/lib/utils/Status';
 import * as StatusUtils from 'chaire-lib-common/lib/utils/Status';
 import type { ValhallaMatchOptions } from 'chaire-lib-common/lib/api/Routing';
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
+import { RoutingMode } from 'chaire-lib-common/lib/config/routingModes';
 import type osrm from 'osrm';
 import serverConfig from '../../config/server.config';
 
@@ -53,6 +54,15 @@ class ValhallaService {
 
         this._port = port;
         this._isSecure = isSecure;
+    }
+
+    public getAvailableRoutingModes(): RoutingMode[] {
+        // Valhalla uses dynamic costing rather than a per-mode instance.
+        return ['walking', 'cycling', 'driving'];
+    }
+
+    public getSupportedCalculations(): RoutingService.RoutingCalculationMethod[] {
+        return ['route', 'tableFrom', 'tableTo', 'isochrone'];
     }
 
     public async route(

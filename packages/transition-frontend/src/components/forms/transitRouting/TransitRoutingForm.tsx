@@ -38,9 +38,10 @@ import type { EventManager } from 'chaire-lib-common/lib/services/events/EventMa
 import type { MapUpdateLayerEventType } from 'chaire-lib-frontend/lib/services/map/events/MapEventsCallbacks';
 import { calculateRouting } from '../../../services/routing/RoutingUtils';
 import type { RoutingResultsByMode } from 'chaire-lib-common/lib/services/routing/types';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 export interface TransitRoutingFormProps {
-    availableRoutingModes?: string[];
+    availableRoutingCapabilities?: RoutingEngineCapabilities[];
 }
 
 const TransitRoutingForm: React.FC<TransitRoutingFormProps> = (props) => {
@@ -299,18 +300,49 @@ const TransitRoutingForm: React.FC<TransitRoutingFormProps> = (props) => {
         }
     }, [scenarioCollection]);
 
+    const availableRoutingCapabilities = props.availableRoutingCapabilities || [];
+    const selectedRoutingModes = formValues.routingModes || [];
+
+    // Transit is handled separately, so only consider selected network-routing modes here.
+    const selectedNetworkModes = selectedRoutingModes.filter((mode) => mode !== 'transit');
+    const routingEnginesChoices = availableRoutingCapabilities
+        .filter((capability) => {
+            const supportsRoute = capability.methods.includes('route');
+            const supportsSelectedModes = selectedNetworkModes.every((mode) =>
+                capability.modes.includes(mode)
+            );
+            return supportsRoute && supportsSelectedModes;
+        })
+        .map(({ engine }) => ({
+            value: engine,
+            // TODO: Create the user-friendly label without hardcoding OSRM and Valhalla here.
+            label: engine === 'osrm' ? 'OSRM' : engine === 'valhalla' ? 'Valhalla' : engine
+        }));
+    const selectedRoutingEngine =
+        routingEnginesChoices.find(({ value }) => value === formValues.engine)?.value ??
+        routingEnginesChoices[0]?.value;
+
+    useEffect(() => {
+        if (selectedRoutingEngine && formValues.engine !== selectedRoutingEngine) {
+            transitRouting.set('engine', selectedRoutingEngine);
+            setRoutingAttributes({ ...transitRouting.attributes });
+            setFormValues((prevValues) => ({ ...prevValues, engine: selectedRoutingEngine }));
+        }
+    }, [formValues.engine, selectedRoutingEngine, transitRouting]);
+
     if (!scenarioCollection) {
         return <LoadingPage />;
     }
 
-    const routingModes = Array.from(new Set([...(props.availableRoutingModes || []), 'transit']));
+    // Offer transit alongside every mode supported by at least one available engine.
+    const engineRoutingModes = availableRoutingCapabilities.flatMap(({ modes }) => modes);
+    const routingModes = Array.from(new Set([...engineRoutingModes, 'transit']));
     const routingModesChoices = routingModes.map((routingMode) => {
         return {
             value: routingMode
         };
     });
 
-    const selectedRoutingModes = formValues.routingModes || [];
     const hasTransitModeSelected = selectedRoutingModes.includes('transit');
 
     if (_isBlank(transitRouting.get('withAlternatives'))) {
@@ -323,14 +355,6 @@ const TransitRoutingForm: React.FC<TransitRoutingFormProps> = (props) => {
             label: scenario.toString(false)
         };
     });
-
-    // TODO: populate using truely available engines instead of hardcoding here.
-    const routingEnginesChoices = [
-        { value: 'osrm', label: 'OSRM' },
-        { value: 'valhalla', label: 'Valhalla' },
-    ];
-    const selectedRoutingEngine = formValues.engine || 'osrm';
-    console.log("selectedRoutingEngine", selectedRoutingEngine);
 
     return (
         <React.Fragment>

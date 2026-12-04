@@ -14,8 +14,9 @@ import trRoutingProcessManager from 'chaire-lib-backend/lib/utils/processManager
 import osrmProcessManager from 'chaire-lib-backend/lib/utils/processManagers/OSRMProcessManager';
 import osrmService from 'chaire-lib-backend/lib/utils/osrm/OSRMService';
 import valhallaService from 'chaire-lib-backend/lib/utils/valhalla/ValhallaService';
+import { getAvailableRoutingCapabilities } from 'chaire-lib-backend/lib/utils/routing/RoutingCapabilities';
 import { TrRoutingConstants } from 'chaire-lib-common/lib/api/TrRouting';
-import { DEFAULT_ROUTING_ENGINE, DEFAULT_ISOCHRONE_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import type {
     OSRMMatchOptions,
 } from 'chaire-lib-common/lib/api/Routing';
@@ -53,9 +54,12 @@ export default function (socket: EventEmitter, userId?: number) {
         callback(await osrmProcessManager.routingModeIsAvailable(parameters.mode));
     });
 
-    socket.on('service.osrmRouting.availableRoutingModes', async (callback) => {
-        callback(await osrmProcessManager.availableRoutingModes());
-    });
+    socket.on(
+        'service.routing.availableRoutingModesAndCapabilities',
+        async (callback: (capabilities: RoutingService.RoutingEngineCapabilities[]) => void) => {
+            callback(await getAvailableRoutingCapabilities());
+        }
+    );
 
     socket.on(
         'service.routing.route',
@@ -97,7 +101,20 @@ export default function (socket: EventEmitter, userId?: number) {
             callback: (status: Status.Status<RoutingService.IsochroneResults>) => void
         ) => {
             try {
-                const engine = parameters.engine ?? DEFAULT_ISOCHRONE_ENGINE;
+                let engine = parameters.engine;
+                if (!engine) {
+                    const capabilities = await getAvailableRoutingCapabilities();
+                    engine = capabilities.find(
+                        ({ modes, methods }) =>
+                            modes.includes(parameters.mode) && methods.includes('isochrone')
+                    )?.engine;
+                }
+
+                if (!engine) {
+                    callback(Status.createError('No routing engine supports isochrone calculation'));
+                    return;
+                }
+
                 let results: Status.Status<RoutingService.IsochroneResults>;
                 switch (engine) {
                     case 'valhalla':

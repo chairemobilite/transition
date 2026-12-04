@@ -12,9 +12,22 @@ import valhallaService from '../ValhallaService';
 import TestUtils from 'chaire-lib-common/src/test/TestUtils';
 import type { RouteParameters } from 'chaire-lib-common/src/services/routing/RoutingService';
 import * as Status from 'chaire-lib-common/src/utils/Status';
+import serverConfig from '../../../config/server.config';
 
 beforeEach(() => {
     jest.resetAllMocks();
+});
+
+test('uses the shared Valhalla host and port configuration', () => {
+    const valhallaConfig = serverConfig.routing.valhalla;
+    if (!valhallaConfig) {
+        throw new Error('Expected Valhalla config defaults');
+    }
+
+    expect(valhallaService.getHostPort()).toEqual({
+        host: valhallaConfig.host ?? 'localhost',
+        port: valhallaConfig.port
+    });
 });
 
 test.each([

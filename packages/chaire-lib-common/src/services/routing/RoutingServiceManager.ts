@@ -10,7 +10,6 @@ import OSRMRoutingService from './OSRMRoutingService';
 import ValhallaRoutingService from './ValhallaRoutingService';
 
 export const DEFAULT_ROUTING_ENGINE = 'osrm';
-export const DEFAULT_ISOCHRONE_ENGINE = 'valhalla';
 export interface RoutingServiceManager {
     getRoutingServiceForEngine: (engine: string) => RoutingService;
 }

@@ -9,6 +9,14 @@ import type { RoutingMode } from '../../config/routingModes';
 
 export type RoutingEngine = 'osrm' | 'valhalla' | 'manual' | 'engineCustom';
 
+export type RoutingCalculationMethod = 'route' | 'mapMatch' | 'tableFrom' | 'tableTo' | 'isochrone';
+
+export interface RoutingEngineCapabilities {
+    engine: RoutingEngine;
+    modes: RoutingMode[];
+    methods: RoutingCalculationMethod[];
+}
+
 // FIXME Make sure these parameters are those that apply to map matching as the name implies
 export interface MapMatchParameters {
     mode: RoutingMode;

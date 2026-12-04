@@ -26,9 +26,10 @@ import type PathCollection from 'transition-common/lib/services/path/PathCollect
 import type Line from 'transition-common/lib/services/line/Line';
 import type Path from 'transition-common/lib/services/path/Path';
 import type Schedule from 'transition-common/lib/services/schedules/Schedule';
+import { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 interface AgencyPanelProps extends WithTranslation {
-    availableRoutingModes: string[];
+    availableRoutingCapabilities: RoutingEngineCapabilities[];
     parentRef?: React.RefObject<HTMLDivElement>;
 }
 
@@ -159,7 +160,7 @@ const AgencyPanel: React.FunctionComponent<AgencyPanelProps> = (props: AgencyPan
                     selectedPath={state.selectedPath}
                     selectedSchedule={!!state.selectedSchedule}
                     agencyCollection={state.agencyCollection}
-                    availableRoutingModes={props.availableRoutingModes}
+                    availableRoutingCapabilities={props.availableRoutingCapabilities}
                 />
             )}
 

@@ -31,22 +31,37 @@ jest.mock('chaire-lib-backend/lib/utils/osrm/OSRMService', () => {
         route: jest.fn(),
         tableFrom: jest.fn(),
         tableTo: jest.fn(),
-        match: jest.fn()
+        match: jest.fn(),
+        getSupportedCalculations: jest.fn().mockReturnValue(['route', 'mapMatch', 'tableFrom', 'tableTo'])
     }
 });
 const mockedRoute = osrmService.route as jest.MockedFunction<typeof osrmService.route>;
 const mockedTableFrom = osrmService.tableFrom as jest.MockedFunction<typeof osrmService.tableFrom>;
 const mockedTableTo = osrmService.tableTo as jest.MockedFunction<typeof osrmService.tableTo>;
 const mockedMatch = osrmService.match as jest.MockedFunction<typeof osrmService.match>;
+const mockedOsrmSupportedCalculations = osrmService.getSupportedCalculations as jest.MockedFunction<
+    typeof osrmService.getSupportedCalculations
+>;
+
+jest.mock('chaire-lib-backend/lib/utils/processManagers/OSRMProcessManager', () => ({
+    availableRoutingModes: jest.fn().mockResolvedValue(['walking'])
+}));
 
 jest.mock('chaire-lib-backend/lib/utils/valhalla/ValhallaService', () => ({
     route: jest.fn(),
     tableFrom: jest.fn(),
-    tableTo: jest.fn()
+    tableTo: jest.fn(),
+    isochrone: jest.fn(),
+    getAvailableRoutingModes: jest.fn().mockReturnValue(['walking', 'cycling', 'driving']),
+    getSupportedCalculations: jest.fn().mockReturnValue(['route', 'tableFrom', 'tableTo', 'isochrone'])
 }));
 const mockedValhallaRoute = valhallaService.route as jest.MockedFunction<typeof valhallaService.route>;
 const mockedValhallaTableFrom = valhallaService.tableFrom as jest.MockedFunction<typeof valhallaService.tableFrom>;
 const mockedValhallaTableTo = valhallaService.tableTo as jest.MockedFunction<typeof valhallaService.tableTo>;
+const mockedValhallaIsochrone = valhallaService.isochrone as jest.MockedFunction<typeof valhallaService.isochrone>;
+const mockedValhallaSupportedCalculations = valhallaService.getSupportedCalculations as jest.MockedFunction<
+    typeof valhallaService.getSupportedCalculations
+>;
 
 // mocks for trRouting process manager
 jest.mock('chaire-lib-backend/lib/utils/processManagers/TrRoutingProcessManager', () => {
@@ -159,6 +174,58 @@ describe('osrm service routes', () => {
             expect(Status.isStatusOk(status)).toBe(true);
             done();
         });
+    });
+
+    test('availableRoutingModesAndCapabilities returns modes and capabilities per engine', (done) => {
+        socketStub.emit('service.routing.availableRoutingModesAndCapabilities', (capabilities) => {
+            expect(capabilities).toEqual([
+                {
+                    engine: 'osrm',
+                    modes: ['walking'],
+                    methods: ['route', 'mapMatch', 'tableFrom', 'tableTo']
+                },
+                {
+                    engine: 'valhalla',
+                    modes: ['walking', 'cycling', 'driving'],
+                    methods: ['route', 'tableFrom', 'tableTo', 'isochrone']
+                }
+            ]);
+            done();
+        });
+    });
+
+    test('Isochrone dispatch selects a capable engine when none is specified', (done) => {
+        const parameters = {
+            mode: 'walking',
+            center: { type: 'Point' as const, coordinates: [-73, 45] },
+            distanceContours: [1]
+        };
+        const result = { features: [] };
+        mockedValhallaIsochrone.mockResolvedValueOnce(Status.createOk(result));
+        socketStub.emit('service.routing.isochrone', parameters, (status) => {
+            expect(mockedValhallaIsochrone).toHaveBeenCalledWith(parameters);
+            expect(Status.unwrap(status)).toEqual(result);
+            done();
+        });
+    });
+
+    test('Isochrone errors when no available engine supports it', (done) => {
+        mockedOsrmSupportedCalculations.mockReturnValueOnce(['route', 'mapMatch', 'tableFrom', 'tableTo']);
+        mockedValhallaSupportedCalculations.mockReturnValueOnce(['route', 'tableFrom', 'tableTo']);
+
+        socketStub.emit(
+            'service.routing.isochrone',
+            {
+                mode: 'walking',
+                center: { type: 'Point' as const, coordinates: [-73, 45] },
+                distanceContours: [1]
+            },
+            (status) => {
+                expect(Status.isStatusError(status)).toBe(true);
+                expect(mockedValhallaIsochrone).not.toHaveBeenCalled();
+                done();
+            }
+        );
     });
 
     test('Table from dispatches to Valhalla when requested', (done) => {
