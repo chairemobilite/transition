@@ -66,8 +66,13 @@ const getTransferableNodeOsrm = async (
     for (let i = 0, count = nodesInBirdRadius.length; i < count; i++) {
         const nodeInBirdRadius = nodesInBirdRadius[i];
         const travelTimeSeconds = durations[i];
-        if (!_isBlank(travelTimeSeconds) && travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds) {
-            const distanceMeters = distances[i];
+        const distanceMeters = distances[i];
+        if (
+            travelTimeSeconds !== null &&
+            distanceMeters !== null &&
+            !_isBlank(travelTimeSeconds) &&
+            travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds
+        ) {
             if (nodeInBirdRadius.distance <= distanceMeters + 100) {
                 // osrm will calculate and give very short durations and distances when the nearest network osm node is very far (out of routing network), so we make sure not to keep these.
                 transferableNodes.nodesIds.push(nodeInBirdRadius.id);

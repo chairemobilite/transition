@@ -102,8 +102,13 @@ export default abstract class GenericPlaceCollection<
             const pointInBirdRadius = pointsInBirdRadius[i];
             const travelTimeSeconds = durations[i];
             // TODO Should we consider walking distance and speed?
-            if (!_isBlank(travelTimeSeconds) && travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds) {
-                const distanceMeters = distances[i];
+            const distanceMeters = distances[i];
+            if (
+                travelTimeSeconds !== null &&
+                distanceMeters !== null &&
+                !_isBlank(travelTimeSeconds) &&
+                travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds
+            ) {
                 pointsInRoutedRadius.push({
                     id: pointInBirdRadius.properties.id,
                     walkingTravelTimesSeconds: ceilToPositiveInteger(travelTimeSeconds),
