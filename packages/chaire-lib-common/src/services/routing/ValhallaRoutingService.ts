@@ -87,13 +87,29 @@ export default class ValhallaRoutingService extends RoutingService.default {
     public async tableFrom(
         params: RoutingService.TableFromParameters
     ): Promise<RoutingService.TableResults> {
-        throw new Error('Valhalla table routing is not implemented yet');
+        const tableResult = await new Promise<Status.Status<RoutingService.TableResults>>((resolve) => {
+            serviceLocator.socketEventManager.emit(
+                'service.routing.tableFrom',
+                { ...params, engine: params.engine ?? 'valhalla' },
+                (result: Status.Status<RoutingService.TableResults>) => resolve(result)
+            );
+        });
+
+        return Status.unwrap(tableResult);
     }
 
     public async tableTo(
         params: RoutingService.TableToParameters
     ): Promise<RoutingService.TableResults> {
-        throw new Error('Valhalla table routing is not implemented yet');
+        const tableResult = await new Promise<Status.Status<RoutingService.TableResults>>((resolve) => {
+            serviceLocator.socketEventManager.emit(
+                'service.routing.tableTo',
+                { ...params, engine: params.engine ?? 'valhalla' },
+                (result: Status.Status<RoutingService.TableResults>) => resolve(result)
+            );
+        });
+
+        return Status.unwrap(tableResult);
     }
 
     public async isochrone(

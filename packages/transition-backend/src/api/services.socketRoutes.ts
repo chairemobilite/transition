@@ -121,25 +121,71 @@ export default function (socket: EventEmitter, userId?: number) {
         }
     );
 
-    socket.on('service.osrmRouting.tableFrom', async (parameters, callback) => {
-        try {
-            const routingResults = await osrmService.tableFrom(parameters);
-            callback(routingResults);
-        } catch (error) {
-            console.error(error);
-            callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error getting table from'));
+    socket.on(
+        'service.routing.tableFrom',
+        async (
+            parameters: RoutingService.TableFromParameters,
+            callback: (status: Status.Status<RoutingService.TableResults>) => void
+        ) => {
+            try {
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let result: Status.Status<RoutingService.TableResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        result = await osrmService.tableFrom(parameters);
+                        break;
+                    case 'valhalla':
+                        result = await valhallaService.tableFrom(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
+                callback(result);
+            } catch (error) {
+                console.error(error);
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error getting table from'
+                    )
+                );
+            }
         }
-    });
+    );
 
-    socket.on('service.osrmRouting.tableTo', async (parameters, callback) => {
-        try {
-            const routingResults = await osrmService.tableTo(parameters);
-            callback(routingResults);
-        } catch (error) {
-            console.error(error);
-            callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error getting table to'));
+    socket.on(
+        'service.routing.tableTo',
+        async (
+            parameters: RoutingService.TableToParameters,
+            callback: (status: Status.Status<RoutingService.TableResults>) => void
+        ) => {
+            try {
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let result: Status.Status<RoutingService.TableResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        result = await osrmService.tableTo(parameters);
+                        break;
+                    case 'valhalla':
+                        result = await valhallaService.tableTo(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
+                callback(result);
+            } catch (error) {
+                console.error(error);
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error getting table to'
+                    )
+                );
+            }
         }
-    });
+    );
 
     // TODO: Better type the match method and the status in the callback (see PR #1719)
     socket.on(

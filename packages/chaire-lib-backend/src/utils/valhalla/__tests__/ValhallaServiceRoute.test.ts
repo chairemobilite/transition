@@ -11,6 +11,7 @@ const mockedFetch = global.fetch as jest.MockedFunction<typeof fetch>;
 import valhallaService from '../ValhallaService';
 import TestUtils from 'chaire-lib-common/src/test/TestUtils';
 import type { RouteParameters } from 'chaire-lib-common/src/services/routing/RoutingService';
+import * as Status from 'chaire-lib-common/src/utils/Status';
 
 beforeEach(() => {
     jest.resetAllMocks();
@@ -54,4 +55,96 @@ test.each([
         { lon: -73.1, lat: 45.1, type: expectedType },
         { lon: -73.2, lat: 45.2 }
     ]);
+});
+
+test('tableFrom converts Valhalla matrix rows to meter and second arrays', async () => {
+    mockedFetch.mockResolvedValue({
+        ok: true,
+        json: jest.fn().mockResolvedValue({
+            sources_to_targets: {
+                durations: [[10, 20, null]],
+                distances: [[0.5, 1.25, null]]
+            }
+        })
+    } as unknown as Response);
+
+    const origin = TestUtils.makePoint([-73, 45]);
+    const destinations = [
+        TestUtils.makePoint([-73.1, 45.1]),
+        TestUtils.makePoint([-73.2, 45.2]),
+        TestUtils.makePoint([-73.3, 45.3])
+    ];
+    const result = await valhallaService.tableFrom({
+        mode: 'walking',
+        origin,
+        destinations
+    });
+
+    expect(Status.unwrap(result)).toEqual({
+        query: 'http://localhost:8002/sources_to_targets',
+        durations: [10, 20, null],
+        distances: [500, 1250, null]
+    });
+
+    const fetchCall = mockedFetch.mock.calls[0];
+    if (!fetchCall?.[1]) {
+        throw new Error('Expected Valhalla table request options');
+    }
+
+    expect(JSON.parse(fetchCall[1].body as string)).toEqual({
+        sources: [{ lon: -73, lat: 45 }],
+        targets: [
+            { lon: -73.1, lat: 45.1 },
+            { lon: -73.2, lat: 45.2 },
+            { lon: -73.3, lat: 45.3 }
+        ],
+        costing: 'pedestrian',
+        units: 'kilometers',
+        verbose: false
+    });
+});
+
+test('tableTo converts Valhalla matrix columns to meter and second arrays', async () => {
+    mockedFetch.mockResolvedValue({
+        ok: true,
+        json: jest.fn().mockResolvedValue({
+            sources_to_targets: {
+                durations: [[10], [null]],
+                distances: [[0.5], [null]]
+            }
+        })
+    } as unknown as Response);
+
+    const origins = [
+        TestUtils.makePoint([-73.1, 45.1]),
+        TestUtils.makePoint([-73.2, 45.2])
+    ];
+    const destination = TestUtils.makePoint([-73, 45]);
+    const result = await valhallaService.tableTo({
+        mode: 'cycling',
+        origins,
+        destination
+    });
+
+    expect(Status.unwrap(result)).toEqual({
+        query: 'http://localhost:8002/sources_to_targets',
+        durations: [10, null],
+        distances: [500, null]
+    });
+
+    const fetchCall = mockedFetch.mock.calls[0];
+    if (!fetchCall?.[1]) {
+        throw new Error('Expected Valhalla table request options');
+    }
+
+    expect(JSON.parse(fetchCall[1].body as string)).toEqual({
+        sources: [
+            { lon: -73.1, lat: 45.1 },
+            { lon: -73.2, lat: 45.2 }
+        ],
+        targets: [{ lon: -73, lat: 45 }],
+        costing: 'bicycle',
+        units: 'kilometers',
+        verbose: false
+    });
 });

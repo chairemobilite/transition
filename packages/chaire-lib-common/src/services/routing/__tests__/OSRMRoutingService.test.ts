@@ -24,26 +24,36 @@ beforeEach(() => {
 test('Table from', async () => {
     const response = {query: '', durations: [30, 32.1], distances: [1000, 1004.2]};
     const mockTableFrom = jest.fn().mockImplementation((params, callback) => callback(Status.createOk({query: '', durations: [30, 32.1], distances: [1000, 1004.2]})));
-    eventManager.on('service.osrmRouting.tableFrom', mockTableFrom);
+    eventManager.on('service.routing.tableFrom', mockTableFrom);
     const origin = TestUtils.makePoint([-73, 45]);
     const destination1 = TestUtils.makePoint([-73.1, 45.1]);
     const destination2 =TestUtils.makePoint([-73.1, 44.9]);
     const tableFrom = await routingService.tableFrom({mode: 'walking', origin: origin, destinations: [destination1, destination2]});
     expect(mockTableFrom).toHaveBeenCalledTimes(1);
-    expect(mockTableFrom).toHaveBeenCalledWith({mode: 'walking', origin: origin, destinations: [destination1, destination2]}, expect.anything())
+    expect(mockTableFrom).toHaveBeenCalledWith({
+        mode: 'walking',
+        engine: 'osrm',
+        origin,
+        destinations: [destination1, destination2]
+    }, expect.anything())
     expect(tableFrom).toEqual(response);
 });
 
 test('Table to', async () => {
     const response = {query: '', durations: [30, 32.1], distances: [1000, 1004.2]};
     const mockTableTo = jest.fn().mockImplementation((params, callback) => callback(Status.createOk(response)));
-    eventManager.on('service.osrmRouting.tableTo', mockTableTo);
+    eventManager.on('service.routing.tableTo', mockTableTo);
     const destination = TestUtils.makePoint([-73, 45]);
     const origin1 = TestUtils.makePoint([-73.1, 45.1]);
     const origin2 =TestUtils.makePoint([-73.1, 44.9]);
     const tableTo = await routingService.tableTo({mode: 'walking', origins: [origin1, origin2], destination: destination});
     expect(mockTableTo).toHaveBeenCalledTimes(1);
-    expect(mockTableTo).toHaveBeenCalledWith({mode: 'walking', origins: [origin1, origin2], destination: destination }, expect.anything())
+    expect(mockTableTo).toHaveBeenCalledWith({
+        mode: 'walking',
+        engine: 'osrm',
+        origins: [origin1, origin2],
+        destination
+    }, expect.anything())
     expect(tableTo).toEqual(response);
 });
 

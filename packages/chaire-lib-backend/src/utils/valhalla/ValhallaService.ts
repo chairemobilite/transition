@@ -31,6 +31,13 @@ const COMMON_FETCH_OPTIONS = {
     }
 };
 
+interface ValhallaMatrixResults {
+    sources_to_targets: {
+        durations: (number | null)[][];
+        distances: (number | null)[][];
+    };
+}
+
 class ValhallaService {
     private _host: string;
     private _port: number;
@@ -62,15 +69,37 @@ class ValhallaService {
     }
 
     public async tableFrom(
-        _params: RoutingService.TableFromParameters
+        params: RoutingService.TableFromParameters
     ): Promise<Status.Status<RoutingService.TableResults>> {
-        throw new Error('Valhalla table routing is not implemented yet');
+        const sources: ValhallaLocation[] = [
+            {
+                lon: params.origin.geometry.coordinates[0],
+                lat: params.origin.geometry.coordinates[1]
+            }
+        ];
+        const targets: ValhallaLocation[] = params.destinations.map((destination) => ({
+            lon: destination.geometry.coordinates[0],
+            lat: destination.geometry.coordinates[1]
+        }));
+
+        return this.getTableResults(sources, targets, params.mode);
     }
 
     public async tableTo(
-        _params: RoutingService.TableToParameters
+        params: RoutingService.TableToParameters
     ): Promise<Status.Status<RoutingService.TableResults>> {
-        throw new Error('Valhalla table routing is not implemented yet');
+        const sources: ValhallaLocation[] = params.origins.map((origin) => ({
+            lon: origin.geometry.coordinates[0],
+            lat: origin.geometry.coordinates[1]
+        }));
+        const targets: ValhallaLocation[] = [
+            {
+                lon: params.destination.geometry.coordinates[0],
+                lat: params.destination.geometry.coordinates[1]
+            }
+        ];
+
+        return this.getTableResults(sources, targets, params.mode);
     }
 
     public async isochrone(
@@ -157,6 +186,54 @@ class ValhallaService {
             costing: this.getCosting(params.mode),
             units: 'kilometers'
         };
+    }
+
+    private async getTableResults(
+        sources: ValhallaLocation[],
+        targets: ValhallaLocation[],
+        mode: string
+    ): Promise<Status.Status<RoutingService.TableResults>> {
+        const endpoint = '/sources_to_targets';
+        const parameters = {
+            sources,
+            targets,
+            costing: this.getCosting(mode),
+            units: 'kilometers',
+            verbose: false
+        };
+        const matrixResult = await this.makeRequest<ValhallaMatrixResults>(endpoint, parameters);
+        if (StatusUtils.isStatusError(matrixResult)) {
+            return matrixResult;
+        }
+
+        const { durations: durationRows, distances: distanceRows } =
+            matrixResult.result.sources_to_targets;
+        if (
+            durationRows.length !== sources.length ||
+            distanceRows.length !== sources.length ||
+            durationRows.some((row) => row.length !== targets.length) ||
+            distanceRows.some((row) => row.length !== targets.length)
+        ) {
+            throw new Error('Valhalla matrix response dimensions do not match the request');
+        }
+
+        const durations =
+            sources.length === 1 ? durationRows[0] : durationRows.map((row) => row[0]);
+        const distancesInKilometers =
+            sources.length === 1 ? distanceRows[0] : distanceRows.map((row) => row[0]);
+
+        if (!durations || !distancesInKilometers) {
+            throw new Error('Valhalla matrix response is missing result rows');
+        }
+
+        const query = `${this.buildUrlPrefix()}${endpoint}`;
+        return StatusUtils.createOk({
+            query,
+            durations,
+            distances: distancesInKilometers.map((distance) =>
+                distance === null ? null : distance * 1000
+            )
+        });
     }
 
     private getCosting(mode: string): ValhallaCosting {

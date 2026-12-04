@@ -48,12 +48,14 @@ export interface RouteParameters {
 
 export interface TableFromParameters {
     mode: RoutingMode;
+    engine?: RoutingEngine;
     origin: GeoJSON.Feature<GeoJSON.Point>;
     destinations: GeoJSON.Feature<GeoJSON.Point>[];
 }
 
 export interface TableToParameters {
     mode: RoutingMode;
+    engine?: RoutingEngine;
     origins: GeoJSON.Feature<GeoJSON.Point>[];
     destination: GeoJSON.Feature<GeoJSON.Point>;
 }
@@ -116,8 +118,8 @@ export interface RouteResults {
 
 export interface TableResults {
     query: string;
-    durations: number[];
-    distances: number[];
+    durations: (number | null)[];
+    distances: (number | null)[];
 }
 
 export interface IsochroneResults {

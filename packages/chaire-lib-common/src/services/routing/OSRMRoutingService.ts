@@ -141,7 +141,7 @@ export default class OSRMRoutingService extends RoutingService.default {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.tableFrom',
+                'service.routing.tableFrom',
                 params,
                 (tableResult: Status.Status<RoutingService.TableResults>) => {
                     //console.log('routingResult', routingResult);
@@ -157,7 +157,7 @@ export default class OSRMRoutingService extends RoutingService.default {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.tableTo',
+                'service.routing.tableTo',
                 params,
                 (tableResult: Status.Status<RoutingService.TableResults>) => {
                     //console.log('routingResult', routingResult);
@@ -204,14 +204,16 @@ export default class OSRMRoutingService extends RoutingService.default {
 
     public async tableFrom(params: RoutingService.TableFromParameters): Promise<RoutingService.TableResults> {
         const routingResult = await this.callOsrmTableFrom({
-            ...params
+            ...params,
+            engine: params.engine ?? 'osrm'
         });
         return Status.unwrap(routingResult);
     }
 
     public async tableTo(params: RoutingService.TableToParameters): Promise<RoutingService.TableResults> {
         const routingResult = await this.callOsrmTableTo({
-            ...params
+            ...params,
+            engine: params.engine ?? 'osrm'
         });
         return Status.unwrap(routingResult);
     }
