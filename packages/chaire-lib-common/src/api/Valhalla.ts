@@ -109,7 +109,7 @@ export type ValhallaCosting =
 export interface ValhallaLocation {
     lat: number;
     lon: number;
-    type?: 'break' | 'through';
+    type?: 'break' | 'through' | 'break_through';
     name?: string;
     street?: string;
     city?: string;

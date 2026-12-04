@@ -10,19 +10,19 @@ import type GeoJSON from 'geojson';
 import type * as Status from 'chaire-lib-common/lib/utils/Status';
 import * as StatusUtils from 'chaire-lib-common/lib/utils/Status';
 import type {
-    ValhallaRouteOptions,
     ValhallaMatchOptions,
     ValhallaIsochroneOptions
 } from 'chaire-lib-common/lib/api/Routing';
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
+import type osrm from 'osrm';
 
 import fetchRetry from 'fetch-retry';
 const fetch = fetchRetry(global.fetch);
 
 import type {
-    ValhallaRouteResults,
     ValhallaMatchResults,
-    ValhallaIsochroneResults
+    ValhallaIsochroneResults,
+    ValhallaLocation
 } from 'chaire-lib-common/lib/api/Valhalla';
 
 const COMMON_FETCH_OPTIONS = {
@@ -48,11 +48,11 @@ class ValhallaService {
     }
 
     public async route(
-        params: ValhallaRouteOptions
-    ): Promise<Status.Status<ValhallaRouteResults>> {
+        params: RoutingService.RouteParameters
+    ): Promise<Status.Status<osrm.RouteResults>> {
         const request = this.buildRouteRequest(params);
 
-        return this.makeRequest<ValhallaRouteResults>('/route', request);
+        return this.makeRequest<osrm.RouteResults>('/route', request);
     }
 
     public async match(
@@ -85,15 +85,35 @@ class ValhallaService {
         return this.makeRequest<ValhallaIsochroneResults>('/isochrone', request);
     }
 
-    private buildRouteRequest(params: ValhallaRouteOptions) {
-        return {
-            locations: params.points.map((point) => ({
+    private buildRouteRequest(params: RoutingService.RouteParameters) {
+        const lastPointIndex = params.points.features.length - 1;
+        const locations: ValhallaLocation[] = params.points.features.map((point, index) => {
+            const location: ValhallaLocation = {
                 lon: point.geometry.coordinates[0],
                 lat: point.geometry.coordinates[1]
-            })),
+            };
+
+            if (index > 0 && index < lastPointIndex && params.continueStraight !== undefined) {
+                location.type = params.continueStraight ? 'break_through' : 'break';
+            }
+
+            return location;
+        });
+
+        return {
+            // Ask Valhalla to return an OSRM-compatible response.
+            format: 'osrm',
+            shape_format: 'geojson',
+
+            // Valhalla uses directions_type instead of OSRM's steps boolean.
+            directions_type: params.showSteps ? 'instructions' : 'none',
+
+            // Valhalla uses an integer for the number of alternate routes.
+            // TODO: Make this parameter configurable
+            alternates: params.withAlternatives ? 3 : 0,
+            locations,
             costing: this.getCosting(params.mode),
-            units: 'kilometers',
-            ...params
+            units: 'kilometers'
         };
     }
 

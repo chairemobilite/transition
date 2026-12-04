@@ -10,6 +10,7 @@ import routes from '../services.socketRoutes';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import osrmService from 'chaire-lib-backend/lib/utils/osrm/OSRMService';
+import valhallaService from 'chaire-lib-backend/lib/utils/valhalla/ValhallaService';
 import TestUtils from 'chaire-lib-common/lib/test/TestUtils';
 import trRoutingProcessManager from 'chaire-lib-backend/lib/utils/processManagers/TrRoutingProcessManager';
 import { TrRoutingConstants } from 'chaire-lib-common/lib/api/TrRouting';
@@ -37,6 +38,11 @@ const mockedRoute = osrmService.route as jest.MockedFunction<typeof osrmService.
 const mockedTableFrom = osrmService.tableFrom as jest.MockedFunction<typeof osrmService.tableFrom>;
 const mockedTableTo = osrmService.tableTo as jest.MockedFunction<typeof osrmService.tableTo>;
 const mockedMatch = osrmService.match as jest.MockedFunction<typeof osrmService.match>;
+
+jest.mock('chaire-lib-backend/lib/utils/valhalla/ValhallaService', () => ({
+    route: jest.fn()
+}));
+const mockedValhallaRoute = valhallaService.route as jest.MockedFunction<typeof valhallaService.route>;
 
 // mocks for trRouting process manager
 jest.mock('chaire-lib-backend/lib/utils/processManagers/TrRoutingProcessManager', () => {
@@ -72,16 +78,22 @@ beforeEach(() => {
 });
 
 describe('osrm service routes', () => {
-    // Route and match parameters are the same here for this test
+    const points = [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([-73.1, 45.1])];
     const routeParameters = {
         mode: 'walking',
-        points: [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([ -73.1, 45.1 ])],
+        engine: 'osrm',
+        points: { type: 'FeatureCollection' as const, features: points },
+        withAlternatives: true
+    };
+    const matchParameters = {
+        mode: 'walking',
+        points,
         withAlternatives: true
     };
 
     test('Route correctly', (done) => {
         mockedRoute.mockResolvedValueOnce(Status.createOk({ routes: [], waypoints: [] }));
-        socketStub.emit('service.osrmRouting.route', routeParameters, (status) => {
+        socketStub.emit('service.routing.route', routeParameters, (status) => {
             expect(mockedRoute).toHaveBeenCalledWith(routeParameters);
             expect(Status.isStatusOk(status)).toBe(true);
             expect(Status.unwrap(status)).toEqual({
@@ -97,7 +109,7 @@ describe('osrm service routes', () => {
         const localizedMessage = 'transit:Message';
         const error = new TrError(message, code, localizedMessage);
         mockedRoute.mockRejectedValueOnce(error);
-        socketStub.emit('service.osrmRouting.route', routeParameters, function (status) {
+        socketStub.emit('service.routing.route', routeParameters, function (status) {
             expect(mockedRoute).toHaveBeenCalledWith(routeParameters);
             expect(!Status.isStatusOk(status)).toBe(true);
             expect(Status.isStatusError(status)).toBe(true);
@@ -108,9 +120,9 @@ describe('osrm service routes', () => {
 
     test('Match correctly', (done) => {
         mockedMatch.mockResolvedValueOnce(Status.createOk({ tracepoints: [], matchings: [] }));
-        socketStub.emit('service.osrmRouting.match', routeParameters, (status) => {
+        socketStub.emit('service.osrmRouting.match', matchParameters, (status) => {
             console.log('status of the match', status);
-            expect(mockedMatch).toHaveBeenCalledWith(routeParameters);
+            expect(mockedMatch).toHaveBeenCalledWith(matchParameters);
             expect(Status.isStatusOk(status)).toBe(true);
             expect(Status.unwrap(status)).toEqual({
                 tracepoints: [], matchings: []
@@ -125,11 +137,22 @@ describe('osrm service routes', () => {
         const localizedMessage = 'transit:Message';
         const error = new TrError(message, code, localizedMessage);
         mockedMatch.mockRejectedValueOnce(error);
-        socketStub.emit('service.osrmRouting.match', routeParameters, function (status) {
-            expect(mockedMatch).toHaveBeenCalledWith(routeParameters);
+        socketStub.emit('service.osrmRouting.match', matchParameters, function (status) {
+            expect(mockedMatch).toHaveBeenCalledWith(matchParameters);
             expect(!Status.isStatusOk(status)).toBe(true);
             expect(Status.isStatusError(status)).toBe(true);
             expect((status as any).error).toEqual(message);
+            done();
+        });
+    });
+
+    test('Route dispatches to Valhalla when requested', (done) => {
+        const parameters = { ...routeParameters, engine: 'valhalla' };
+        mockedValhallaRoute.mockResolvedValueOnce(Status.createOk({ routes: [], waypoints: [] }));
+        socketStub.emit('service.routing.route', parameters, (status) => {
+            expect(mockedValhallaRoute).toHaveBeenCalledWith(parameters);
+            expect(mockedRoute).not.toHaveBeenCalled();
+            expect(Status.isStatusOk(status)).toBe(true);
             done();
         });
     });

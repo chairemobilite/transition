@@ -53,7 +53,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonResponse = jest.fn() as jest.MockedFunction<Response['json']>;
@@ -80,7 +80,10 @@ describe('OSRM Mode tests', () => {
         // A socket client could send any option, even if the type does not allow it
         const params = {
             mode: 'walking' as const,
-            points: [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([-73.1, 45.1])],
+            points: {
+                type: 'FeatureCollection' as const,
+                features: [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([-73.1, 45.1])]
+            },
             geometries: 'polyline'
         };
         mockedFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'Ok' }), { status: 200 }));
@@ -116,7 +119,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonResponse = jest.fn() as jest.MockedFunction<Response['json']>;
@@ -140,7 +143,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonObject = {

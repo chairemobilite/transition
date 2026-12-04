@@ -119,13 +119,13 @@ export default class OSRMRoutingService extends RoutingService.default {
         });
     }
 
-    private async callOsrmRoute(
-        params: RoutingAPI.OSRMRouteOptions
+    private async callRoute(
+        params: RoutingService.RouteParameters
     ): Promise<Status.Status<osrm.RouteResults>> {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.route',
+                'service.routing.route',
                 params,
                 (routingResult: Status.Status<osrm.RouteResults>) => {
                     //console.log('routingResult', routingResult);
@@ -186,16 +186,17 @@ export default class OSRMRoutingService extends RoutingService.default {
     }
 
     public async route(params: RoutingService.RouteParameters): Promise<RoutingService.RouteResults> {
-        const routingResult = await this.callOsrmRoute({
+        const routingResult = await this.callRoute({
             mode: params.mode,
-            points: params.points.features,
-            steps: params.showSteps || false,
+            engine: params.engine ?? 'osrm',
+            points: params.points,
+            showSteps: params.showSteps ?? false,
             overview: params.overview === 'simplified' ? 'simplified' : params.overview === 'false' ? 'false' : 'full',
             annotations: _isBlank(params.annotations) ? false : params.annotations,
-            // gaps      : 'ignore',
-            continue_straight:
+            continueStraight:
                 // TODO: Migrate this value from preferences to config like the osrm modes. See issue #1140
-                Preferences.current.osrmRouting.useContinueStraightForMapMatching === true ? true : undefined, // see comment in chaire-lib-common/lib/config/defaultPreferences.config.js
+                params.continueStraight ??
+                (Preferences.current.osrmRouting.useContinueStraightForMapMatching === true ? true : undefined),
             withAlternatives: params.withAlternatives === true ? true : false
         });
         return this.processRoutingResult(routingResult);

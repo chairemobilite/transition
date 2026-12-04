@@ -31,6 +31,7 @@ export const getRouteByMode = async (
     const routingService = routingServiceManager.getRoutingServiceForEngine(routingEngine);
     const routingResult = await routingService.route({
         mode,
+        engine: routingEngine,
         points: { type: 'FeatureCollection', features: [origin, destination] },
         withAlternatives: routingAttributes?.withAlternatives || false
     });

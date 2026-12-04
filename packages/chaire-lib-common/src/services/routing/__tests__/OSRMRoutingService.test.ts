@@ -115,18 +115,26 @@ describe('Route', () => {
             geometry: osrmResponse.routes[0].geometry
         }]};
         const mockRoute = jest.fn().mockImplementation((params, callback) => callback(Status.createOk(osrmResponse)));
-        eventManager.on('service.osrmRouting.route', mockRoute);
+        eventManager.on('service.routing.route', mockRoute);
         
         const routeResult = await routingService.route({ mode: 'walking', points: { type: 'FeatureCollection', features: stubPlaces}, withAlternatives: true });
         expect(mockRoute).toHaveBeenCalledTimes(1);
-        expect(mockRoute).toHaveBeenCalledWith({mode: 'walking', points: stubPlaces, annotations: false, steps: false, continue_straight: undefined, overview: "full", withAlternatives: true }, expect.any(Function))
+        expect(mockRoute).toHaveBeenCalledWith({
+            mode: 'walking',
+            engine: 'osrm',
+            points: { type: 'FeatureCollection', features: stubPlaces },
+            annotations: false,
+            showSteps: false,
+            overview: 'full',
+            withAlternatives: true
+        }, expect.any(Function))
         expect(routeResult).toEqual(expectedResponse);
     });
     
     test('Route fail', async () => {
     
         const mockRoute = jest.fn().mockImplementation((params, callback) => callback(Status.createError("BAD RESULTS")));
-        eventManager.on('service.osrmRouting.route', mockRoute);
+        eventManager.on('service.routing.route', mockRoute);
     
         // TODO Could use the Jest expect.toThrow(), but it's a bit complex to implement with async and parameters
         let routeResult;
@@ -137,7 +145,15 @@ describe('Route', () => {
             haveThrown = true;
         }
         expect(mockRoute).toHaveBeenCalledTimes(1);
-        expect(mockRoute).toHaveBeenCalledWith({ mode: 'walking', points: stubPlaces, annotations: false, steps: false, continue_straight: undefined, overview: "full", withAlternatives: false }, expect.any(Function))
+        expect(mockRoute).toHaveBeenCalledWith({
+            mode: 'walking',
+            engine: 'osrm',
+            points: { type: 'FeatureCollection', features: stubPlaces },
+            annotations: false,
+            showSteps: false,
+            overview: 'full',
+            withAlternatives: false
+        }, expect.any(Function))
         expect(routeResult).toBeUndefined();
         expect(haveThrown).toBe(true);
     });

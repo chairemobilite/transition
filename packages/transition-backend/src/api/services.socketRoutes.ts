@@ -16,13 +16,14 @@ import osrmProcessManager from 'chaire-lib-backend/lib/utils/processManagers/OSR
 import osrmService from 'chaire-lib-backend/lib/utils/osrm/OSRMService';
 import valhallaService from 'chaire-lib-backend/lib/utils/valhalla/ValhallaService';
 import { TrRoutingConstants } from 'chaire-lib-common/lib/api/TrRouting';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import type {
-    OSRMRouteOptions,
     OSRMMatchOptions,
-    ValhallaRouteOptions,
     ValhallaMatchOptions,
     ValhallaIsochroneOptions
 } from 'chaire-lib-common/lib/api/Routing';
+import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
+
 import type { AccessibilityMapAttributes } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import type {
     BatchRoutingOdDemandFromCsvAttributes,
@@ -60,26 +61,26 @@ export default function (socket: EventEmitter, userId?: number) {
     });
 
     socket.on(
-        'service.osrmRouting.route',
-        async (parameters: OSRMRouteOptions, callback: (status: Status.Status<osrm.RouteResults>) => void) => {
-            try {
-                const routingResults = await osrmService.route(parameters);
-                callback(routingResults);
-            } catch (error) {
-                console.error(error);
-                callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error routing points'));
-            }
-        }
-    );
-
-    socket.on(
-        'service.valhallaRouting.route',
+        'service.routing.route',
         async (
-            parameters: ValhallaRouteOptions,
-            callback: (status: Status.Status<Valhalla.ValhallaRouteResults>) => void
+            parameters: RoutingService.RouteParameters,
+            callback: (status: Status.Status<osrm.RouteResults>) => void
         ) => {
             try {
-                const routingResults = await valhallaService.route(parameters);
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let routingResults: Status.Status<osrm.RouteResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        routingResults = await osrmService.route(parameters);
+                        break;
+                    case 'valhalla':
+                        routingResults = await valhallaService.route(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
                 callback(routingResults);
             } catch (error) {
                 console.error(error);

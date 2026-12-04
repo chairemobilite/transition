@@ -13,26 +13,17 @@ https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/types/osrm/index.
 */
 
 import type { RoutingMode } from '../config/routingModes';
-import type { TripRoutingQueryAttributes } from '../services/routing/types';
-
-type TransitionRoutingOptions = {
-    mode: RoutingMode;
-    points: GeoJSON.Feature<GeoJSON.Point>[];
-    routingAttributes?: TripRoutingQueryAttributes;
-    withAlternatives?: boolean;
-};
 
 /**
  * Options of a match query. The geometries of the results are always GeoJSON,
  * so the `geometries` option cannot be set.
  */
-export type OSRMMatchOptions = TransitionRoutingOptions & Omit<osrm.MatchOptions, 'geometries'>;
-export type ValhallaMatchOptions = TransitionRoutingOptions & Valhalla.ValhallaMatchOptions;
+export type OSRMMatchOptions = {
+    mode: RoutingMode;
+    points: GeoJSON.Feature<GeoJSON.Point>[];
+} & Omit<osrm.MatchOptions, 'geometries'>;
+export type ValhallaMatchOptions = {
+    mode: RoutingMode;
+    points: GeoJSON.Feature<GeoJSON.Point>[];
+} & Valhalla.ValhallaMatchOptions;
 export type ValhallaIsochroneOptions = Valhalla.ValhallaIsochroneOptions & { mode: RoutingMode };
-
-/**
- * Options of a route query. The geometries of the results are always GeoJSON,
- * so the `geometries` option cannot be set.
- */
-export type ValhallaRouteOptions = TransitionRoutingOptions & Valhalla.ValhallaRouteOptions;
-export type OSRMRouteOptions = TransitionRoutingOptions & Omit<osrm.RouteOptions, 'geometries'>;

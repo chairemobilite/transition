@@ -45,12 +45,12 @@ export default class ValhallaRoutingService extends RoutingService.default {
         };
     }
 
-    private async callValhallaRoute(
-        params: RoutingAPI.ValhallaRouteOptions
+    private async callRoute(
+        params: RoutingService.RouteParameters
     ): Promise<Status.Status<osrm.RouteResults>> {
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.valhallaRouting.route',
+                'service.routing.route',
                 params,
                 (routingResult: Status.Status<osrm.RouteResults>) => resolve(routingResult)
             );
@@ -79,20 +79,9 @@ export default class ValhallaRoutingService extends RoutingService.default {
     public async route(
         params: RoutingService.RouteParameters
     ): Promise<RoutingService.RouteResults> {
-        const routingResult = await this.callValhallaRoute({
-            mode: params.mode,
-            points: params.points.features,
-
-            // Ask Valhalla to return an OSRM-compatible response.
-            format: 'osrm',
-            shape_format: 'geojson',
-
-            // Valhalla uses directions_type instead of OSRM's steps boolean.
-            directions_type: params.showSteps ? 'instructions' : 'none',
-
-            // Valhalla uses an integer for the number of alternate routes.
-            // TODO: Make this parameter configurable
-            alternates: params.withAlternatives ? 3 : 0
+        const routingResult = await this.callRoute({
+            ...params,
+            engine: params.engine ?? 'valhalla'
         });
 
         return this.processRoutingResult(routingResult);

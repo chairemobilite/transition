@@ -7,6 +7,8 @@
 import type GeoJSON from 'geojson';
 import type { RoutingMode } from '../../config/routingModes';
 
+export type RoutingEngine = 'osrm' | 'valhalla' | 'manual' | 'engineCustom';
+
 // FIXME Make sure these parameters are those that apply to map matching as the name implies
 export interface MapMatchParameters {
     mode: RoutingMode;
@@ -23,11 +25,14 @@ export interface MapMatchParameters {
     overview?: string;
 }
 
-// FIXME See if those parameters can/should be merged with TripRoutingQueryAttributes, using this one instead
 export interface RouteParameters {
     mode: RoutingMode;
     /**
-     * The collection of features by which the path should pass.
+     * Routing engine to use. If omitted, the routing service's default engine is used.
+     */
+    engine?: RoutingEngine;
+    /**
+     * The features through which the route should pass.
      */
     points: GeoJSON.FeatureCollection<GeoJSON.Point>;
     defaultRunningSpeed?: number | undefined | null; // we need default running speed for manual routing
@@ -38,6 +43,7 @@ export interface RouteParameters {
     annotations?: boolean;
     overview?: string;
     withAlternatives?: boolean;
+    continueStraight?: boolean;
 }
 
 export interface TableFromParameters {
@@ -225,7 +231,7 @@ export default abstract class RoutingServiceBase implements RoutingService {
 
     public abstract mapMatch(params: MapMatchParameters): Promise<MapMatchingResults>;
 
-    public abstract route(params: MapMatchParameters): Promise<RouteResults>;
+    public abstract route(params: RouteParameters): Promise<RouteResults>;
 
     public abstract tableFrom(params: TableFromParameters): Promise<TableResults>;
 
