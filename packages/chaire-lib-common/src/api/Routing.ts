@@ -26,4 +26,3 @@ export type ValhallaMatchOptions = {
     mode: RoutingMode;
     points: GeoJSON.Feature<GeoJSON.Point>[];
 } & Valhalla.ValhallaMatchOptions;
-export type ValhallaIsochroneOptions = Valhalla.ValhallaIsochroneOptions & { mode: RoutingMode };

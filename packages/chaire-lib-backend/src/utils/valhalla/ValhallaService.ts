@@ -9,10 +9,7 @@ import type GeoJSON from 'geojson';
 
 import type * as Status from 'chaire-lib-common/lib/utils/Status';
 import * as StatusUtils from 'chaire-lib-common/lib/utils/Status';
-import type {
-    ValhallaMatchOptions,
-    ValhallaIsochroneOptions
-} from 'chaire-lib-common/lib/api/Routing';
+import type { ValhallaMatchOptions } from 'chaire-lib-common/lib/api/Routing';
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
 import type osrm from 'osrm';
 
@@ -22,7 +19,10 @@ const fetch = fetchRetry(global.fetch);
 import type {
     ValhallaMatchResults,
     ValhallaIsochroneResults,
-    ValhallaLocation
+    ValhallaLocation,
+    ValhallaIsochroneOptions,
+    ValhallaIsochroneContour,
+    ValhallaCosting
 } from 'chaire-lib-common/lib/api/Valhalla';
 
 const COMMON_FETCH_OPTIONS = {
@@ -74,15 +74,57 @@ class ValhallaService {
     }
 
     public async isochrone(
-        params: ValhallaIsochroneOptions
-    ): Promise<Status.Status<ValhallaIsochroneResults>> {
-        const request = {
+        params: RoutingService.IsochroneParameters
+    ): Promise<Status.Status<RoutingService.IsochroneResults>> {
+        const contours: ValhallaIsochroneContour[] =
+            'timeContours' in params
+                ? params.timeContours!.map((time) => ({
+                    time: time // in minutes
+                }))
+                : params.distanceContours.map((distance) => ({
+                    distance: distance // in kilometers
+                }));
+
+        const parameters: ValhallaIsochroneOptions = {
             costing: this.getCosting(params.mode),
+            locations: [
+                {
+                    lat: params.center.coordinates[1],
+                    lon: params.center.coordinates[0]
+                }
+            ],
             units: 'kilometers',
-            ...params
+            contours,
+            polygons: true,
+            generalize: 0, // As detailed as possible. This could be turned into a parameter eventually.
         };
 
-        return this.makeRequest<ValhallaIsochroneResults>('/isochrone', request);
+        const valhallaResult = await this.makeRequest<ValhallaIsochroneResults>(
+            '/isochrone',
+            parameters
+        );
+        if (StatusUtils.isStatusError(valhallaResult)) {
+            return valhallaResult;
+        }
+
+        const features = valhallaResult.result.features.map(
+            (feature): RoutingService.IsochroneResults['features'][number] => {
+                if (feature.geometry.type !== 'Polygon' && feature.geometry.type !== 'MultiPolygon') {
+                    throw new Error(`Unsupported Valhalla isochrone geometry: ${feature.geometry.type}`);
+                }
+
+                return {
+                    type: 'Feature',
+                    geometry: feature.geometry,
+                    properties: {
+                        contour: feature.properties.contour,
+                        metric: feature.properties.metric
+                    }
+                };
+            }
+        );
+
+        return StatusUtils.createOk({ features });
     }
 
     private buildRouteRequest(params: RoutingService.RouteParameters) {
@@ -117,7 +159,7 @@ class ValhallaService {
         };
     }
 
-    private getCosting(mode: string): string {
+    private getCosting(mode: string): ValhallaCosting {
         switch (mode) {
             case 'walking':
                 return 'pedestrian';

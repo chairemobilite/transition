@@ -22,11 +22,13 @@ import type { AccessibilityMapAttributes } from 'transition-common/lib/services/
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import type { TrRoutingResultAccessibilityMap } from 'chaire-lib-common/lib/services/transitRouting/types';
 import type { AccessibilityMapQueryOptions } from 'chaire-lib-common/lib/api/TrRouting';
+import type { IsochroneResults } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import { secondsSinceMidnightToTimeStr } from 'chaire-lib-common/lib/utils/DateTimeUtils';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
 import transitRoutingService from 'chaire-lib-backend/lib/services/transitRouting/TransitRoutingService';
 import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { DEFAULT_ISOCHRONE_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import {
     TransitAccessibilityMapResultByNode,
     type TransitAccessibilityMapWithPolygonResult,
@@ -485,15 +487,14 @@ export class TransitAccessibilityMapCalculator {
                 polygon = _cloneDeep(defaultGeojsonPolygon);
                 polygon.geometry.coordinates = polygonCoordinates;
             } else if (polygonMethod === 'isochrone') {
-                const routingService = routingServiceManager.getRoutingServiceForEngine('valhalla');
+                const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ISOCHRONE_ENGINE);
 
-                // Generate isochrones using Valhalla, one per circle
-                const isochroneResults = await Promise.all(
+                const isochroneResults: IsochroneResults[] = await Promise.all(
                     circles.map((circle) =>
                         routingService.isochrone({
                             mode: 'walking',
                             center: turfPoint(circle.center).geometry,
-                            distanceContours: [circle.radiusKm * 1000]
+                            distanceContours: [circle.radiusKm]
                         })
                     )
                 );
@@ -502,7 +503,7 @@ export class TransitAccessibilityMapCalculator {
                 const polygonFeature = turfUnion(turfFeatureCollection(polygons));
 
                 if (!polygonFeature) {
-                    throw new Error('Could not generate accessibility polygon from Valhalla isochrones');
+                    throw new Error('Could not generate accessibility polygon from routing isochrones');
                 }
 
                 // Normalize Polygon to MultiPolygon

@@ -14,8 +14,6 @@ import serviceLocator from '../../utils/ServiceLocator';
 import { _isBlank } from '../../utils/LodashExtensions';
 import Preferences from '../../config/Preferences';
 import * as Status from '../../utils/Status';
-import type * as RoutingAPI from '../../api/Routing';
-import type * as Valhalla from '../../api/Valhalla';
 import { ceilToPositiveInteger } from '../../utils/MathUtils';
 
 // Since Valhalla has a parameter to output results in OSRM format, we can re-use the OSRM parsing functions
@@ -58,14 +56,13 @@ export default class ValhallaRoutingService extends RoutingService.default {
     }
         
     private async callValhallaIsochrone(
-        params: Valhalla.ValhallaIsochroneOptions
-    ): Promise<Status.Status<Valhalla.ValhallaIsochroneResults>> {
+        params: RoutingService.IsochroneParameters
+    ): Promise<Status.Status<RoutingService.IsochroneResults>> {
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.valhallaRouting.isochrone',
+                'service.routing.isochrone',
                 params,
-                (routingResult: Status.Status<Valhalla.ValhallaIsochroneResults>) =>
-                    resolve(routingResult)
+                (routingResult: Status.Status<RoutingService.IsochroneResults>) => resolve(routingResult)
             );
         });
     }
@@ -102,33 +99,7 @@ export default class ValhallaRoutingService extends RoutingService.default {
     public async isochrone(
         params: RoutingService.IsochroneParameters
     ): Promise<RoutingService.IsochroneResults> {
-        const contours: Valhalla.ValhallaIsochroneContour[] =
-            'timeContours' in params
-                ? params.timeContours!.map((time) => ({
-                    time: time / 60 // seconds -> minutes
-                }))
-                : params.distanceContours.map((distance) => ({
-                    distance: distance / 1000 // meters -> kilometers
-                }));
-
-        const options: RoutingAPI.ValhallaIsochroneOptions = {
-            mode: params.mode,
-            locations: [
-                {
-                    lat: params.center.coordinates[1],
-                    lon: params.center.coordinates[0]
-                }
-            ],
-            contours,
-            polygons: true,
-            generalize: 0, // as detailed as possible. This could be made into a parameter
-        };
-
-        const routingResult = await this.callValhallaIsochrone(options);
-        const result = Status.unwrap(routingResult);
-
-        return {
-            features: result.features as RoutingService.IsochroneResults['features']
-        };
+        const routingResult = await this.callValhallaIsochrone(params);
+        return Status.unwrap(routingResult);
     }
 }

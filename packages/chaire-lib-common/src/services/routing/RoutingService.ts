@@ -60,8 +60,11 @@ export interface TableToParameters {
 
 export type IsochroneParameters = {
     mode: RoutingMode;
+    engine?: RoutingEngine;
     center: GeoJSON.Point;
 } & (
+    // timeContours: minutes
+    // distanceContours: kilometers
     | { timeContours: number[]; distanceContours?: never }
     | { distanceContours: number[]; timeContours?: never }
 );

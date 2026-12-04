@@ -6,7 +6,6 @@
  */
 import type { EventEmitter } from 'events';
 import type osrm from 'osrm';
-import * as Valhalla from 'chaire-lib-common/lib/api/Valhalla';
 import fs from 'fs';
 
 import { isSocketIo } from './socketUtils';
@@ -16,11 +15,9 @@ import osrmProcessManager from 'chaire-lib-backend/lib/utils/processManagers/OSR
 import osrmService from 'chaire-lib-backend/lib/utils/osrm/OSRMService';
 import valhallaService from 'chaire-lib-backend/lib/utils/valhalla/ValhallaService';
 import { TrRoutingConstants } from 'chaire-lib-common/lib/api/TrRouting';
-import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { DEFAULT_ROUTING_ENGINE, DEFAULT_ISOCHRONE_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import type {
     OSRMMatchOptions,
-    ValhallaMatchOptions,
-    ValhallaIsochroneOptions
 } from 'chaire-lib-common/lib/api/Routing';
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
 
@@ -94,14 +91,25 @@ export default function (socket: EventEmitter, userId?: number) {
     );
         
     socket.on(
-        'service.valhallaRouting.isochrone',
+        'service.routing.isochrone',
         async (
-            parameters: ValhallaIsochroneOptions,
-            callback: (status: Status.Status<Valhalla.ValhallaIsochroneResults>) => void
+            parameters: RoutingService.IsochroneParameters,
+            callback: (status: Status.Status<RoutingService.IsochroneResults>) => void
         ) => {
             try {
-                const routingResults = await valhallaService.isochrone(parameters);
-                callback(routingResults);
+                const engine = parameters.engine ?? DEFAULT_ISOCHRONE_ENGINE;
+                let results: Status.Status<RoutingService.IsochroneResults>;
+                switch (engine) {
+                    case 'valhalla':
+                        results = await valhallaService.isochrone(parameters);
+                        break;
+                    case 'osrm':
+                    case 'engineCustom':
+                    default:
+                        callback(Status.createError(`Unsupported routing engine for isochrone calculation: ${engine}`));
+                        return;
+                }
+                callback(results);
             } catch (error) {
                 console.error(error);
                 callback(
