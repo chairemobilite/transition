@@ -104,8 +104,8 @@ export const placesInWalkingTravelTimeRadiusSeconds = async (
     const placesInBirdRadius: any[] = placesInBirdRadiusMeters(node, placeCollection, radiusBirdDistanceMeters);
     const useBirdDistances = Preferences.get('transit.nodes.useBirdDistanceForTransferableNodes');
 
-    let durations: number[] = [];
-    let distances: number[] = [];
+    let durations: (number | null)[] = [];
+    let distances: (number | null)[] = [];
 
     if (!useBirdDistances && placesInBirdRadius.length > 0) {
         const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
@@ -131,9 +131,20 @@ export const placesInWalkingTravelTimeRadiusSeconds = async (
         const travelTimeSeconds = useBirdDistances
             ? ceilToPositiveInteger(birdDistanceMeters / walkingSpeedMetersPerSeconds)
             : durations[i];
+        const distanceMeters = distances[i];
 
-        if (!_isBlank(travelTimeSeconds) && travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds) {
-            if (useBirdDistances || birdDistanceMeters <= distances[i] + 100) {
+        if (
+            travelTimeSeconds !== null &&
+            travelTimeSeconds !== undefined &&
+            !_isBlank(travelTimeSeconds) &&
+            travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds
+        ) {
+            if (
+                useBirdDistances ||
+                (distanceMeters !== null &&
+                    distanceMeters !== undefined &&
+                    birdDistanceMeters <= distanceMeters + 100)
+            ) {
                 const travelTimeMinutes = ceilToPositiveInteger(travelTimeSeconds / 60.0);
                 // osrm will calculate and give very short durations and distances when the nearest network osm node is very far (out of routing network), so we make sure not to keep these.
                 if (travelTimeMinutes <= maxWalkingTravelTimeMinutes) {
