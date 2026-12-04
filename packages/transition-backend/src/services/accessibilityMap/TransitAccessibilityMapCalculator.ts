@@ -42,7 +42,7 @@ import type {
 import NodeCollection from 'transition-common/lib/services/nodes/NodeCollection';
 import nodeDbQueries from '../../models/db/transitNodes.db.queries';
 import placesDbQueries from '../../models/db/places.db.queries';
-import { clipPolygon as clipPolygonWithPostGIS } from '../../models/db/geometryUtils.db.queries';
+import { unionCircles as unionCirclesPostGIS, unionPolygons as unionPolygonsPostGIS } from '../../models/db/geometryUtils.db.queries';
 import censusDbQueries from '../../models/db/census.db.queries';
 import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 
@@ -487,7 +487,9 @@ export class TransitAccessibilityMapCalculator {
                 ({ modes, methods }) => modes.includes('walking') && methods.includes('isochrone')
             )?.engine;
 
-            if (walkingPolygonCalculation == 'isochrone' && isochroneEngine) {
+            let polygonCoordinates: GeoJSON.MultiPolygon['coordinates'];
+
+            if (walkingPolygonCalculation === 'isochrone' && isochroneEngine) {
                 const routingService = routingServiceManager.getRoutingServiceForEngine(isochroneEngine);
 
                 const isochroneResults: IsochroneResults[] = await Promise.all(
@@ -498,28 +500,23 @@ export class TransitAccessibilityMapCalculator {
                             distanceContours: [circle.radiusKm]
                         })
                     )
-                );
+                );                
 
                 const polygons = isochroneResults.flatMap((result) => result.features);
-                const polygonFeature = turfUnion(turfFeatureCollection(polygons));
-
-                if (!polygonFeature) {
+                polygonCoordinates = await unionPolygonsPostGIS(polygons);
+                if (!polygonCoordinates) {
                     throw new Error('Could not generate accessibility polygon from routing isochrones');
                 }
-
                 // Normalize Polygon to MultiPolygon
                 polygon = _cloneDeep(defaultGeojsonPolygon);
-                polygon.geometry.coordinates =
-                    polygonFeature.geometry.type === 'Polygon'
-                        ? [polygonFeature.geometry.coordinates]
-                        : polygonFeature.geometry.coordinates;
+                polygon.geometry.coordinates = polygonCoordinates;
             } else {
                 // Generate and union circles using PostGIS
-                const polygonCoordinates = await clipPolygonWithPostGIS(circles);
-
-                polygon = _cloneDeep(defaultGeojsonPolygon);
-                polygon.geometry.coordinates = polygonCoordinates;
+                polygonCoordinates = await unionCirclesPostGIS(circles);
             }
+    
+            polygon = _cloneDeep(defaultGeojsonPolygon);
+            polygon.geometry.coordinates = polygonCoordinates;
 
             const area = turfArea(polygon);
             let accessiblePlacesCountByCategory;
