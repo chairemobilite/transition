@@ -12,6 +12,7 @@ import * as StatusUtils from 'chaire-lib-common/lib/utils/Status';
 import type { ValhallaMatchOptions } from 'chaire-lib-common/lib/api/Routing';
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
 import type osrm from 'osrm';
+import serverConfig from '../../config/server.config';
 
 import fetchRetry from 'fetch-retry';
 const fetch = fetchRetry(global.fetch);
@@ -288,7 +289,11 @@ class ValhallaService {
 }
 
 // singleton:
-const instance = new ValhallaService('localhost', 8002); // Temporary hardcoded host and port, should be configurable in the future
+const valhallaConfig = serverConfig.routing.valhalla;
+if (!valhallaConfig) {
+    throw new Error('Valhalla configuration not found');
+}
+const instance = new ValhallaService(valhallaConfig.host ?? 'localhost', valhallaConfig.port ?? 8002);
 Object.freeze(instance);
 
 export default instance;
