@@ -7,6 +7,8 @@
 import {
     featureCollection as turfFeatureCollection,
     area as turfArea,
+    point as turfPoint,
+    union as turfUnion,
     intersect as turfIntersect,
     difference as turfDifference
 } from '@turf/turf';
@@ -16,14 +18,17 @@ import _cloneDeep from 'lodash/cloneDeep';
 import _sum from 'lodash/sum';
 import { randomUUID } from 'crypto'; //TODO Only for console.time id, to me removed
 
-import type { AccessibilityMapAttributes } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
+import type { AccessibilityMapAttributes, AccessibilityPolygonCalculationMethod } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import type { TrRoutingResultAccessibilityMap } from 'chaire-lib-common/lib/services/transitRouting/types';
 import type { AccessibilityMapQueryOptions } from 'chaire-lib-common/lib/api/TrRouting';
+import type { IsochroneResults } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import { secondsSinceMidnightToTimeStr } from 'chaire-lib-common/lib/utils/DateTimeUtils';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
 import transitRoutingService from 'chaire-lib-backend/lib/services/transitRouting/TransitRoutingService';
+import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { getAvailableRoutingCapabilities } from 'chaire-lib-backend/lib/utils/routing/RoutingCapabilities';
 import {
     TransitAccessibilityMapResultByNode,
     type TransitAccessibilityMapWithPolygonResult,
@@ -37,7 +42,7 @@ import type {
 import NodeCollection from 'transition-common/lib/services/nodes/NodeCollection';
 import nodeDbQueries from '../../models/db/transitNodes.db.queries';
 import placesDbQueries from '../../models/db/places.db.queries';
-import { clipPolygon as clipPolygonWithPostGIS } from '../../models/db/geometryUtils.db.queries';
+import { unionCircles as unionCirclesPostGIS, unionPolygons as unionPolygonsPostGIS } from '../../models/db/geometryUtils.db.queries';
 import censusDbQueries from '../../models/db/census.db.queries';
 import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 
@@ -94,7 +99,8 @@ export const getAttributesOrDefault = (attributes: Partial<AccessibilityMapAttri
         placeName: attributes.placeName,
         calculatePois: attributes.calculatePois || false,
         calculatePopulation: attributes.calculatePopulation || false,
-        populationDataSourceName: attributes.populationDataSourceName || undefined
+        populationDataSourceName: attributes.populationDataSourceName || undefined,
+        polygonCalculationMethod: attributes.polygonCalculationMethod || 'buffer'
     };
 };
 
@@ -379,6 +385,7 @@ export class TransitAccessibilityMapCalculator {
             calculatePois?: boolean;
             calculatePopulation?: boolean;
             populationDataSourceName?: string;
+            polygonCalculationMethod?: AccessibilityPolygonCalculationMethod;
             [key: string]: any;
         },
         result: TransitAccessibilityMapResultByNode,
@@ -390,6 +397,7 @@ export class TransitAccessibilityMapCalculator {
 
         durations.sort((a, b) => b - a); // durations must be in descending order so it appears correctly in qgis
 
+        const walkingPolygonCalculation = attributes.polygonCalculationMethod ?? 'buffer';
         const polygons: Feature<MultiPolygon>[] = [];
 
         const walkingSpeedMps = attributes.walkingSpeedMps;
@@ -471,14 +479,46 @@ export class TransitAccessibilityMapCalculator {
                 });
             }
 
-            // Generate and union circles using PostGIS (auto-selects single query or batching)
-            const polygonCoordinates = await clipPolygonWithPostGIS(circles);
+            let polygon: Feature<MultiPolygon>;
 
-            const polygon = _cloneDeep(defaultGeojsonPolygon);
+            const routingCapabilities = await getAvailableRoutingCapabilities();
+            // Find an engine which will allow calculating walking isochrones.
+            const isochroneEngine = routingCapabilities.find(
+                ({ modes, methods }) => modes.includes('walking') && methods.includes('isochrone')
+            )?.engine;
+
+            let polygonCoordinates: GeoJSON.MultiPolygon['coordinates'];
+
+            if (walkingPolygonCalculation === 'isochrone' && isochroneEngine) {
+                const routingService = routingServiceManager.getRoutingServiceForEngine(isochroneEngine);
+
+                const isochroneResults: IsochroneResults[] = await Promise.all(
+                    circles.map((circle) =>
+                        routingService.isochrone({
+                            mode: 'walking',
+                            center: turfPoint(circle.center).geometry,
+                            distanceContours: [circle.radiusKm]
+                        })
+                    )
+                );                
+
+                const polygons = isochroneResults.flatMap((result) => result.features);
+                polygonCoordinates = await unionPolygonsPostGIS(polygons);
+                if (!polygonCoordinates) {
+                    throw new Error('Could not generate accessibility polygon from routing isochrones');
+                }
+                // Normalize Polygon to MultiPolygon
+                polygon = _cloneDeep(defaultGeojsonPolygon);
+                polygon.geometry.coordinates = polygonCoordinates;
+            } else {
+                // Generate and union circles using PostGIS
+                polygonCoordinates = await unionCirclesPostGIS(circles);
+            }
+    
+            polygon = _cloneDeep(defaultGeojsonPolygon);
             polygon.geometry.coordinates = polygonCoordinates;
 
             const area = turfArea(polygon);
-
             let accessiblePlacesCountByCategory;
             let accessiblePlacesCountByDetailedCategory;
 

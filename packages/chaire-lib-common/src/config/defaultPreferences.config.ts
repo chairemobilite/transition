@@ -416,7 +416,8 @@ const defaultPreferences: PreferencesModel = {
                 comparisonLocation2Color: 'rgba(231, 74, 184, 1)',
                 comparisonPolygon2Color: 'rgba(231, 74, 184, 0.6)',
                 calculatePois: false,
-                calculatePopulation: false
+                calculatePopulation: false,
+                polygonCalculationMethod: 'buffer'
             },
             transitOdTrips: {
                 minWaitingTimeSeconds: 180,

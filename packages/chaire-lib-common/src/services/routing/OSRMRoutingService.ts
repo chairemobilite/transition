@@ -13,12 +13,12 @@ import serviceLocator from '../../utils/ServiceLocator';
 import { _isBlank } from '../../utils/LodashExtensions';
 import Preferences from '../../config/Preferences';
 import * as Status from '../../utils/Status';
-import type * as OSRMRoutingAPI from '../../api/OSRMRouting';
+import type * as RoutingAPI from '../../api/Routing';
 import { ceilToPositiveInteger } from '../../utils/MathUtils';
 
 const defaultRoutingRadiusMeters = 20;
 
-const osrmStepToResult = (step: osrm.RouteStep) => {
+export const osrmStepToResult = (step: osrm.RouteStep) => {
     return {
         distance: step.distance,
         duration: step.duration,
@@ -27,7 +27,7 @@ const osrmStepToResult = (step: osrm.RouteStep) => {
     };
 };
 
-const osrmLegToResult = (leg: osrm.RouteLeg) => {
+export const osrmLegToResult = (leg: osrm.RouteLeg) => {
     return {
         distance: leg.distance,
         duration: leg.duration,
@@ -35,14 +35,14 @@ const osrmLegToResult = (leg: osrm.RouteLeg) => {
     };
 };
 
-const osrmMatchingToResult = (matching: osrm.MatchRoute) => {
+export const osrmMatchingToResult = (matching: osrm.MatchRoute) => {
     return {
         ...matching,
         legs: matching.legs.map(osrmLegToResult)
     };
 };
 
-const osrmRouteToResult = (matching: osrm.Route) => {
+export const osrmRouteToResult = (matching: osrm.Route) => {
     return {
         distance: matching.distance,
         duration: matching.duration,
@@ -104,7 +104,7 @@ export default class OSRMRoutingService extends RoutingService.default {
     }
 
     private async callOsrmMap(
-        params: OSRMRoutingAPI.TransitionMatchOptions
+        params: RoutingAPI.OSRMMatchOptions
     ): Promise<Status.Status<osrm.MatchResults>> {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
@@ -119,13 +119,13 @@ export default class OSRMRoutingService extends RoutingService.default {
         });
     }
 
-    private async callOsrmRoute(
-        params: OSRMRoutingAPI.TransitionRouteOptions
+    private async callRoute(
+        params: RoutingService.RouteParameters
     ): Promise<Status.Status<osrm.RouteResults>> {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.route',
+                'service.routing.route',
                 params,
                 (routingResult: Status.Status<osrm.RouteResults>) => {
                     //console.log('routingResult', routingResult);
@@ -141,7 +141,7 @@ export default class OSRMRoutingService extends RoutingService.default {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.tableFrom',
+                'service.routing.tableFrom',
                 params,
                 (tableResult: Status.Status<RoutingService.TableResults>) => {
                     //console.log('routingResult', routingResult);
@@ -157,7 +157,7 @@ export default class OSRMRoutingService extends RoutingService.default {
         //console.log("osrm params", params);
         return new Promise((resolve) => {
             serviceLocator.socketEventManager.emit(
-                'service.osrmRouting.tableTo',
+                'service.routing.tableTo',
                 params,
                 (tableResult: Status.Status<RoutingService.TableResults>) => {
                     //console.log('routingResult', routingResult);
@@ -186,16 +186,17 @@ export default class OSRMRoutingService extends RoutingService.default {
     }
 
     public async route(params: RoutingService.RouteParameters): Promise<RoutingService.RouteResults> {
-        const routingResult = await this.callOsrmRoute({
+        const routingResult = await this.callRoute({
             mode: params.mode,
-            points: params.points.features,
-            steps: params.showSteps || false,
+            engine: params.engine ?? 'osrm',
+            points: params.points,
+            showSteps: params.showSteps ?? false,
             overview: params.overview === 'simplified' ? 'simplified' : params.overview === 'false' ? 'false' : 'full',
             annotations: _isBlank(params.annotations) ? false : params.annotations,
-            // gaps      : 'ignore',
-            continue_straight:
+            continueStraight:
                 // TODO: Migrate this value from preferences to config like the osrm modes. See issue #1140
-                Preferences.current.osrmRouting.useContinueStraightForMapMatching === true ? true : undefined, // see comment in chaire-lib-common/lib/config/defaultPreferences.config.js
+                params.continueStraight ??
+                (Preferences.current.osrmRouting.useContinueStraightForMapMatching === true ? true : undefined),
             withAlternatives: params.withAlternatives === true ? true : false
         });
         return this.processRoutingResult(routingResult);
@@ -203,15 +204,21 @@ export default class OSRMRoutingService extends RoutingService.default {
 
     public async tableFrom(params: RoutingService.TableFromParameters): Promise<RoutingService.TableResults> {
         const routingResult = await this.callOsrmTableFrom({
-            ...params
+            ...params,
+            engine: params.engine ?? 'osrm'
         });
         return Status.unwrap(routingResult);
     }
 
     public async tableTo(params: RoutingService.TableToParameters): Promise<RoutingService.TableResults> {
         const routingResult = await this.callOsrmTableTo({
-            ...params
+            ...params,
+            engine: params.engine ?? 'osrm'
         });
         return Status.unwrap(routingResult);
+    }
+
+    public async isochrone(_params: RoutingService.IsochroneParameters): Promise<RoutingService.IsochroneResults> {
+        throw new Error("OSRMRoutingService isochrone Method not implemented.")
     }
 }

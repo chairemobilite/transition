@@ -6,7 +6,6 @@
  */
 import React from 'react';
 import { withTranslation, type WithTranslation } from 'react-i18next';
-import _cloneDeep from 'lodash/cloneDeep';
 import _toString from 'lodash/toString';
 
 import { _toBool } from 'chaire-lib-common/lib/utils/LodashExtensions';
@@ -25,10 +24,12 @@ import * as BatchAttributeSelectionWidgets from '../../transitCalculation/widget
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
 import InputStringFormatted from 'chaire-lib-frontend/lib/components/input/InputStringFormatted';
 import { _toInteger } from 'chaire-lib-common/lib/utils/LodashExtensions';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
+import type { RoutingOrTransitMode } from 'chaire-lib-common/lib/config/routingModes';
 
 export interface ConfigureCalculationParametersFormProps {
     routingParameters: BatchCalculationParameters;
-    availableRoutingModes?: string[];
+    availableRoutingCapabilities?: RoutingEngineCapabilities[];
     scenarioCollection: ScenarioCollection;
     onUpdate: (routingParameters: BatchCalculationParameters, isValid: boolean) => void;
 }
@@ -65,14 +66,18 @@ const ConfigureCalculationParametersForm: React.FunctionComponent<
     };
 
     const routingModeChoices = React.useMemo(() => {
-        const routingModes = _cloneDeep(props.availableRoutingModes || []);
+        const routingModes = Array.from(
+            new Set<RoutingOrTransitMode>(
+                (props.availableRoutingCapabilities || []).flatMap(({ modes }) => modes)
+            )
+        );
         routingModes.push('transit');
         return routingModes.map((routingMode) => {
             return {
                 value: routingMode
             };
         });
-    }, [props.availableRoutingModes]);
+    }, [props.availableRoutingCapabilities]);
 
     const scenarios = React.useMemo(
         () =>

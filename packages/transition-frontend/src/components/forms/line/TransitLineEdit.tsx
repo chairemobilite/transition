@@ -36,10 +36,11 @@ import type AgencyCollection from 'transition-common/lib/services/agency/AgencyC
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
 import type { EventManager } from 'chaire-lib-common/lib/services/events/EventManager';
 import type { MapUpdateLayerEventType } from 'chaire-lib-frontend/lib/services/map/events/MapEventsCallbacks';
+import { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 interface LineFormProps extends WithTranslation {
     line: Line;
-    availableRoutingModes: string[];
+    availableRoutingCapabilities: RoutingEngineCapabilities[];
     agencyCollection: AgencyCollection;
     selectedSchedule: boolean;
     selectedPath?: Path;
@@ -463,7 +464,7 @@ class TransitLineEdit extends SaveableObjectForm<Line, LineFormProps, LineFormSt
                 {!line.isNew() && this.props.selectedPath && (
                     <TransitPathEdit
                         path={this.props.selectedPath}
-                        availableRoutingModes={this.props.availableRoutingModes}
+                        availableRoutingCapabilities={this.props.availableRoutingCapabilities}
                         line={line}
                     />
                 )}
