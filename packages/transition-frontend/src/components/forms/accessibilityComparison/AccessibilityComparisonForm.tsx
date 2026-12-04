@@ -996,7 +996,7 @@ class AccessibilityComparisonForm extends ChangeEventsForm<
                                         noBlank={true}
                                         t={this.props.t}
                                         onValueChange={(e) =>
-                                            this.onValueChange('polygonCalculationMethod', { value: e.target.value })
+                                            this.updateBothRoutingEngines('polygonCalculationMethod', { value: e.target.value }, alternateRouting)
                                         }
                                     />
                                 </InputWrapper>
