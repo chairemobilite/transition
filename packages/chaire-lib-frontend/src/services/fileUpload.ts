@@ -5,20 +5,22 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
-import type { FileUploadOptions, FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
+import type { FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
 
 /**
- * Upload a file to the server, in chunks of the size requested by the server.
+ * Upload a file to the server, in chunks. Each kind of upload has its own
+ * socket route, and the server decides where to save the file and what to do
+ * with it.
  *
  * @param file The file to upload
- * @param options Where to save the file on the server and what to do with it
+ * @param uploadKind The kind of upload
  * @param onStatus Called when the upload starts, then with the status of the
  * upload after each chunk
  * @returns The final status of the upload, `completed` or `error`
  */
 export const uploadFileInChunks = async (
     file: File,
-    options: FileUploadOptions,
+    uploadKind: string,
     onStatus: (status: FileUploadStatus) => void = () => undefined
 ): Promise<FileUploadStatus> => {
     try {
@@ -39,9 +41,9 @@ export const uploadFileInChunks = async (
             // Upload the chunk
             const response = await new Promise<FileUploadStatus>((resolve) => {
                 serviceLocator.socketEventManager.emit(
-                    'uploadFileChunk',
+                    `uploadFileChunk.${uploadKind}`,
                     new Uint8Array(chunkBuffer),
-                    { ...options, chunkIndex, totalChunks },
+                    { chunkIndex, totalChunks },
                     resolve
                 );
             });

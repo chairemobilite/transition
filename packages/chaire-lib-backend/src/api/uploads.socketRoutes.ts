@@ -4,11 +4,12 @@
  * This file is licensed under the MIT License.
  * License text available at https://opensource.org/licenses/MIT
  */
+import path from 'path';
 import type SocketIO from 'socket.io';
 import _merge from 'lodash/merge';
 
 import { fileManager } from '../utils/filesystem/fileManager';
-import type { FileUploadOptions, FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
+import type { FileUploadStatus, UploadChunkInfo } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
 
 export type FileUploadServerOptions = {
     acceptTypes: string[];
@@ -16,16 +17,18 @@ export type FileUploadServerOptions = {
     chunkSizeMB: number;
     transmissionDelayInMS: number;
     overwriteExistingFile: boolean;
-    /**
-     * An object containing the type of file upload as key and the absolute path
-     * to the directory where to save the file as value.
-     */
-    uploadDirs: { [type: string]: string };
 };
 
-type ObjectImporter =
+/**
+ * What to do with an uploaded file. For `importerObject` and `importOnly`, the
+ * `importer.<objectsName>Imported` event is sent to the client once the file is
+ * imported.
+ */
+export type ObjectImporter =
     | {
           type: 'importerObject';
+          /** Name of the imported objects, for the event sent to the client */
+          objectsName: string;
           object: {
               import: (filePath: string) => Promise<unknown>;
               attributes?: unknown;
@@ -37,15 +40,31 @@ type ObjectImporter =
       }
     | {
           type: 'importOnly';
+          /** Name of the imported objects, for the event sent to the client */
+          objectsName: string;
       };
 
-// Remove anything before a slash or backslash in the filename to prevent path traversal attacks
-const sanitizeFileName = (filename: string) => filename.replace(/^.*[\\/]/, '');
+/**
+ * A kind of file users can upload. The server decides where to save the file
+ * and what to do with it. The client only chooses the kind, with the
+ * `uploadFileChunk.<kind>` socket route, and sends the file in chunks.
+ */
+export type UploadKind = {
+    /** Absolute path of the directory where to save the file */
+    directory: string;
+    /**
+     * Name of the file in the directory. All uploads of a kind have the same
+     * name, so a new upload replaces the previous one.
+     */
+    fileName: string;
+    /** What to do with the file once it is uploaded, nothing if not set */
+    importer?: ObjectImporter;
+};
 
 export default function (
     socket: SocketIO.Socket,
     absoluteUserDir: string,
-    importerByObjectName: { [object: string]: ObjectImporter },
+    uploadKinds: { [kind: string]: UploadKind },
     options: Partial<FileUploadServerOptions> = {}
 ) {
     const allOptions: FileUploadServerOptions = _merge(
@@ -54,57 +73,38 @@ export default function (
             maxFileSizeMB: 256,
             chunkSizeMB: 50,
             transmissionDelayInMS: 0,
-            overwriteExistingFile: true,
-            uploadDirs: {
-                imports: `${absoluteUserDir}/imports`,
-                uploads: `${absoluteUserDir}/uploads`
-            }
+            overwriteExistingFile: true
         },
         options
     );
 
-    const handleFileImport = (options: FileUploadOptions, saveToFile: string) => {
-        if (options.data && options.data.objects) {
-            const importObjectsName = options.data.objects;
-            const objectImporter = importerByObjectName[importObjectsName];
-            if (!objectImporter) {
-                return; // No import to run on this file
-            }
-            if (objectImporter.type === 'importerObject') {
-                objectImporter.object
-                    .import(saveToFile)
-                    .then(() => {
-                        console.log('finished importing file', saveToFile);
-                        socket.emit(`importer.${importObjectsName}Imported`, objectImporter.object.attributes);
-                    })
-                    .catch((error) => {
-                        console.error(error);
-                    });
-            } else if (objectImporter.type === 'function') {
-                objectImporter.fct(socket, absoluteUserDir, saveToFile);
-            } else {
-                console.log('Nothing to import for file', saveToFile);
-                socket.emit(`importer.${importObjectsName}Imported`);
-            }
+    const handleFileImport = (uploadKind: UploadKind, filePath: string) => {
+        const importer = uploadKind.importer;
+        if (importer === undefined) {
+            return; // No import to run on this file
+        }
+        if (importer.type === 'importerObject') {
+            importer.object
+                .import(filePath)
+                .then(() => {
+                    console.log('finished importing file', filePath);
+                    socket.emit(`importer.${importer.objectsName}Imported`, importer.object.attributes);
+                })
+                .catch((error) => {
+                    console.error(error);
+                });
+        } else if (importer.type === 'function') {
+            importer.fct(socket, absoluteUserDir, filePath);
+        } else {
+            console.log('Nothing to import for file', filePath);
+            socket.emit(`importer.${importer.objectsName}Imported`);
         }
     };
 
-    // Get the absolute file path to save the file to, and makes sure the directory exists
-    const prepareUploadFileAndDir = (options: FileUploadOptions): string => {
-        // Get the folder where to save the file
-        const saveToFolder = allOptions.uploadDirs[options.uploadType] || allOptions.uploadDirs['imports'];
-        if (!allOptions.uploadDirs[options.uploadType]) {
-            console.error(`No folder set for upload type ${options.uploadType}. Saving to 'imports' directory.`);
-        }
-
-        const importFileName =
-            typeof options.data.filename === 'string' ? sanitizeFileName(options.data.filename) : 'upload.txt';
-
-        const saveToFile = `${saveToFolder}/${importFileName}`;
-
-        // Create the directory if it does not exist
-        fileManager.directoryManager.createDirectoryIfNotExistsAbsolute(saveToFolder);
-        return saveToFile;
+    // Get the absolute path of the file of an upload kind, and make sure the directory exists
+    const prepareUploadFileAndDir = (uploadKind: UploadKind): string => {
+        fileManager.directoryManager.createDirectoryIfNotExistsAbsolute(uploadKind.directory);
+        return path.join(uploadKind.directory, uploadKind.fileName);
     };
 
     // Get the chunk size for upload from the server
@@ -112,44 +112,43 @@ export default function (
         callback(allOptions.chunkSizeMB * 1024 * 1024); // Send chunk size in bytes
     });
 
-    // Handle file uploads. Clients send files in chunks, even small files, so
-    // there is only one way to save and import uploaded files.
-    socket.on(
-        'uploadFileChunk',
-        (
-            chunk: Buffer,
-            options: FileUploadOptions & { chunkIndex: number; totalChunks: number },
-            progressCallback: (response: FileUploadStatus) => void
-        ) => {
-            try {
-                const saveToFile = prepareUploadFileAndDir(options);
+    Object.keys(uploadKinds).forEach((kind) => {
+        const uploadKind = uploadKinds[kind];
 
-                // Append the chunk to the file, or write the file if it is the first chunk
-                const writeResult =
-                    options.chunkIndex === 0
-                        ? fileManager.writeFileAbsolute(saveToFile, chunk)
-                        : fileManager.appendFileAbsolute(saveToFile, chunk);
-                if (writeResult === null) {
-                    progressCallback({ status: 'error', error: 'CannotWriteChunk' });
-                    return;
+        // Handle chunked file uploads
+        socket.on(
+            `uploadFileChunk.${kind}`,
+            (chunk: Buffer, chunkInfo: UploadChunkInfo, progressCallback: (response: FileUploadStatus) => void) => {
+                try {
+                    const saveToFile = prepareUploadFileAndDir(uploadKind);
+
+                    // Append the chunk to the file, or write the file if it is the first chunk
+                    const writeResult =
+                        chunkInfo.chunkIndex === 0
+                            ? fileManager.writeFileAbsolute(saveToFile, chunk)
+                            : fileManager.appendFileAbsolute(saveToFile, chunk);
+                    if (writeResult === null) {
+                        progressCallback({ status: 'error', error: 'CannotWriteChunk' });
+                        return;
+                    }
+
+                    // If it's the last chunk, finalize the upload
+                    if (chunkInfo.chunkIndex + 1 === chunkInfo.totalChunks) {
+                        progressCallback({ status: 'completed' });
+
+                        // Import the file if necessary
+                        handleFileImport(uploadKind, saveToFile);
+                    } else {
+                        progressCallback({
+                            status: 'uploading',
+                            progress: (chunkInfo.chunkIndex + 1) / chunkInfo.totalChunks
+                        });
+                    }
+                } catch (error) {
+                    console.error('Error uploading file chunk', error);
+                    progressCallback({ status: 'error', error: 'ErrorUploadingChunk' });
                 }
-
-                // If it's the last chunk, finalize the upload
-                if (options.chunkIndex + 1 === options.totalChunks) {
-                    progressCallback({ status: 'completed' });
-
-                    // Import the file if necessary
-                    handleFileImport(options, saveToFile);
-                } else {
-                    progressCallback({
-                        status: 'uploading',
-                        progress: (options.chunkIndex + 1) / options.totalChunks
-                    });
-                }
-            } catch (error) {
-                console.error('Error uploading file chunk', error);
-                progressCallback({ status: 'error', error: 'ErrorUploadingChunk' });
             }
-        }
-    );
+        );
+    });
 }

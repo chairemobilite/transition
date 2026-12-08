@@ -42,7 +42,7 @@ const LineImportForm: React.FunctionComponent<LineImportFormProps & WithTranslat
     return (
         <FileImportForm
             pluralizedObjectsName={'lines'}
-            fileNameWithExtension={'lines.json'}
+            uploadKind="importLines"
             label={props.t('main:JsonFile')}
             acceptsExtension={'.json'}
             closeImporter={closeImporter}

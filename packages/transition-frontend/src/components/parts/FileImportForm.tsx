@@ -13,10 +13,12 @@ import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 import InputFile from 'chaire-lib-frontend/lib/components/input/InputFile';
 import Button from 'chaire-lib-frontend/lib/components/input/Button';
 import { useFileUploader } from 'chaire-lib-frontend/lib/components/input/FileUploaderHook';
+import type { TransitionUploadKind } from 'transition-common/lib/services/uploads/types';
 
 interface FileImportFormProps {
     pluralizedObjectsName: string;
-    fileNameWithExtension: string;
+    /** The kind of upload for the file to import */
+    uploadKind: TransitionUploadKind;
     label: string;
     closeImporter: React.MouseEventHandler;
     acceptsExtension?: string;
@@ -62,13 +64,7 @@ const FileImportForm: React.FunctionComponent<FileImportFormProps> = (props: Fil
                             // upload
                             if (fileImportRef.current.files && fileImportRef.current.files.length > 0) {
                                 const file = fileImportRef.current.files[0];
-                                upload(file, {
-                                    uploadType: 'imports',
-                                    data: {
-                                        objects: props.pluralizedObjectsName,
-                                        filename: props.fileNameWithExtension
-                                    }
-                                });
+                                upload(file, props.uploadKind);
                             }
                         }}
                     />
