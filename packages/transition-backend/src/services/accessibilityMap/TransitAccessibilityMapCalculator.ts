@@ -8,7 +8,6 @@ import {
     featureCollection as turfFeatureCollection,
     area as turfArea,
     point as turfPoint,
-    union as turfUnion,
     intersect as turfIntersect,
     difference as turfDifference
 } from '@turf/turf';
@@ -17,6 +16,7 @@ import type { Feature, FeatureCollection, Point, MultiPolygon } from 'geojson';
 import _cloneDeep from 'lodash/cloneDeep';
 import _sum from 'lodash/sum';
 import { randomUUID } from 'crypto'; //TODO Only for console.time id, to me removed
+import PQueue from 'p-queue';
 
 import type { AccessibilityMapAttributes, AccessibilityPolygonCalculationMethod } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
@@ -479,8 +479,6 @@ export class TransitAccessibilityMapCalculator {
                 });
             }
 
-            let polygon: Feature<MultiPolygon>;
-
             const routingCapabilities = await getAvailableRoutingCapabilities();
             // Find an engine which will allow calculating walking isochrones.
             const isochroneEngine = routingCapabilities.find(
@@ -492,30 +490,31 @@ export class TransitAccessibilityMapCalculator {
             if (walkingPolygonCalculation === 'isochrone' && isochroneEngine) {
                 const routingService = routingServiceManager.getRoutingServiceForEngine(isochroneEngine);
 
-                const isochroneResults: IsochroneResults[] = await Promise.all(
+                const queueConcurrency = 25;
+                const queue = new PQueue({ concurrency: queueConcurrency });
+                const results: IsochroneResults[] = await Promise.all(
                     circles.map((circle) =>
-                        routingService.isochrone({
-                            mode: 'walking',
-                            center: turfPoint(circle.center).geometry,
-                            distanceContours: [circle.radiusKm]
+                        queue.add(async () => {
+                            return await routingService.isochrone({
+                                mode: 'walking',
+                                center: turfPoint(circle.center).geometry,
+                                distanceContours: [circle.radiusKm]
+                            });
                         })
                     )
-                );                
+                );
 
-                const polygons = isochroneResults.flatMap((result) => result.features);
+                const polygons = results.flatMap((result) => result.features);
                 polygonCoordinates = await unionPolygonsPostGIS(polygons);
                 if (!polygonCoordinates) {
                     throw new Error('Could not generate accessibility polygon from routing isochrones');
                 }
-                // Normalize Polygon to MultiPolygon
-                polygon = _cloneDeep(defaultGeojsonPolygon);
-                polygon.geometry.coordinates = polygonCoordinates;
             } else {
                 // Generate and union circles using PostGIS
                 polygonCoordinates = await unionCirclesPostGIS(circles);
             }
-    
-            polygon = _cloneDeep(defaultGeojsonPolygon);
+
+            const polygon = _cloneDeep(defaultGeojsonPolygon);
             polygon.geometry.coordinates = polygonCoordinates;
 
             const area = turfArea(polygon);
