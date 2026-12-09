@@ -13,8 +13,15 @@ import serverConfig from 'chaire-lib-backend/lib/config/server.config';
 import trRoutingProcessManager from 'chaire-lib-backend/lib/utils/processManagers/TrRoutingProcessManager';
 import osrmProcessManager from 'chaire-lib-backend/lib/utils/processManagers/OSRMProcessManager';
 import osrmService from 'chaire-lib-backend/lib/utils/osrm/OSRMService';
+import valhallaService from 'chaire-lib-backend/lib/utils/valhalla/ValhallaService';
+import { getAvailableRoutingCapabilities } from 'chaire-lib-backend/lib/utils/routing/RoutingCapabilities';
 import { TrRoutingConstants } from 'chaire-lib-common/lib/api/TrRouting';
-import type { TransitionRouteOptions, TransitionMatchOptions } from 'chaire-lib-common/lib/api/OSRMRouting';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import type {
+    OSRMMatchOptions,
+} from 'chaire-lib-common/lib/api/Routing';
+import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
+
 import type { AccessibilityMapAttributes } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import type {
     BatchRoutingOdDemandFromCsvAttributes,
@@ -47,47 +54,160 @@ export default function (socket: EventEmitter, userId?: number) {
         callback(await osrmProcessManager.routingModeIsAvailable(parameters.mode));
     });
 
-    socket.on('service.osrmRouting.availableRoutingModes', async (callback) => {
-        callback(await osrmProcessManager.availableRoutingModes());
-    });
+    socket.on(
+        'service.routing.availableRoutingModesAndCapabilities',
+        async (callback: (capabilities: RoutingService.RoutingEngineCapabilities[]) => void) => {
+            callback(await getAvailableRoutingCapabilities());
+        }
+    );
 
     socket.on(
-        'service.osrmRouting.route',
-        async (parameters: TransitionRouteOptions, callback: (status: Status.Status<osrm.RouteResults>) => void) => {
+        'service.routing.route',
+        async (
+            parameters: RoutingService.RouteParameters,
+            callback: (status: Status.Status<osrm.RouteResults>) => void
+        ) => {
             try {
-                const routingResults = await osrmService.route(parameters);
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let routingResults: Status.Status<osrm.RouteResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        routingResults = await osrmService.route(parameters);
+                        break;
+                    case 'valhalla':
+                        routingResults = await valhallaService.route(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
                 callback(routingResults);
             } catch (error) {
                 console.error(error);
-                callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error routing points'));
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error routing points'
+                    )
+                );
+            }
+        }
+    );
+        
+    socket.on(
+        'service.routing.isochrone',
+        async (
+            parameters: RoutingService.IsochroneParameters,
+            callback: (status: Status.Status<RoutingService.IsochroneResults>) => void
+        ) => {
+            try {
+                let engine = parameters.engine;
+                if (!engine) {
+                    const capabilities = await getAvailableRoutingCapabilities();
+                    engine = capabilities.find(
+                        ({ modes, methods }) =>
+                            modes.includes(parameters.mode) && methods.includes('isochrone')
+                    )?.engine;
+                }
+
+                if (!engine) {
+                    callback(Status.createError('No routing engine supports isochrone calculation'));
+                    return;
+                }
+
+                let results: Status.Status<RoutingService.IsochroneResults>;
+                switch (engine) {
+                    case 'valhalla':
+                        results = await valhallaService.isochrone(parameters);
+                        break;
+                    case 'osrm':
+                    case 'engineCustom':
+                    default:
+                        callback(Status.createError(`Unsupported routing engine for isochrone calculation: ${engine}`));
+                        return;
+                }
+                callback(results);
+            } catch (error) {
+                console.error(error);
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error calculating isochrone'
+                    )
+                );
             }
         }
     );
 
-    socket.on('service.osrmRouting.tableFrom', async (parameters, callback) => {
-        try {
-            const routingResults = await osrmService.tableFrom(parameters);
-            callback(routingResults);
-        } catch (error) {
-            console.error(error);
-            callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error getting table from'));
+    socket.on(
+        'service.routing.tableFrom',
+        async (
+            parameters: RoutingService.TableFromParameters,
+            callback: (status: Status.Status<RoutingService.TableResults>) => void
+        ) => {
+            try {
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let result: Status.Status<RoutingService.TableResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        result = await osrmService.tableFrom(parameters);
+                        break;
+                    case 'valhalla':
+                        result = await valhallaService.tableFrom(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
+                callback(result);
+            } catch (error) {
+                console.error(error);
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error getting table from'
+                    )
+                );
+            }
         }
-    });
+    );
 
-    socket.on('service.osrmRouting.tableTo', async (parameters, callback) => {
-        try {
-            const routingResults = await osrmService.tableTo(parameters);
-            callback(routingResults);
-        } catch (error) {
-            console.error(error);
-            callback(Status.createError(TrError.isTrError(error) ? error.message : 'Error getting table to'));
+    socket.on(
+        'service.routing.tableTo',
+        async (
+            parameters: RoutingService.TableToParameters,
+            callback: (status: Status.Status<RoutingService.TableResults>) => void
+        ) => {
+            try {
+                const engine = parameters.engine ?? DEFAULT_ROUTING_ENGINE;
+                let result: Status.Status<RoutingService.TableResults>;
+                switch (engine) {
+                    case 'osrm':
+                    case 'engineCustom':
+                        result = await osrmService.tableTo(parameters);
+                        break;
+                    case 'valhalla':
+                        result = await valhallaService.tableTo(parameters);
+                        break;
+                    default:
+                        callback(Status.createError(`Unsupported routing engine: ${engine}`));
+                        return;
+                }
+                callback(result);
+            } catch (error) {
+                console.error(error);
+                callback(
+                    Status.createError(
+                        TrError.isTrError(error) ? error.message : 'Error getting table to'
+                    )
+                );
+            }
         }
-    });
+    );
 
     // TODO: Better type the match method and the status in the callback (see PR #1719)
     socket.on(
         'service.osrmRouting.match',
-        async (parameters: TransitionMatchOptions, callback: (status: unknown) => void) => {
+        async (parameters: OSRMMatchOptions, callback: (status: unknown) => void) => {
             try {
                 const routingResults = await osrmService.match(parameters);
                 callback(routingResults);
@@ -134,7 +254,8 @@ export default function (socket: EventEmitter, userId?: number) {
             try {
                 const resultsWithPolygon = await TransitAccessibilityMapCalculator.calculateWithPolygons(
                     routingAttributes,
-                    options
+                    options,
+                    socket
                 );
                 callback(Status.createOk(resultsWithPolygon));
             } catch (error) {

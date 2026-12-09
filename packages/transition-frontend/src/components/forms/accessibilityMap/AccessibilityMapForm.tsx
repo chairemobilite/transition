@@ -57,10 +57,12 @@ import TimeOfTripComponent from '../transitRouting/widgets/TimeOfTripComponent';
 import TransitRoutingBaseComponent from '../transitRouting/widgets/TransitRoutingBaseComponent';
 import AccessibilityMapBatchForm from './AccessibilityMapBatchForm';
 import AccessibilityMapCoordinatesComponent from './widgets/AccessibilityMapCoordinateComponent';
+import { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 export interface AccessibilityMapFormProps extends WithTranslation {
     addEventListeners?: () => void;
     removeEventListeners?: () => void;
+    availableRoutingCapabilities: RoutingEngineCapabilities[]
     fileUploader?: any;
     fileImportRef?: any;
 }
@@ -286,6 +288,23 @@ class AccessibilityMapForm extends ChangeEventsForm<AccessibilityMapFormProps, A
 
         const zonesDataSources = this.getZonesDataSource(this.state.dataSourceCollection);
 
+        const accessibilityPolygonCalculationMethods = [
+            {
+                value: 'buffer',
+                label: this.props.t('transit:transitRouting:AccessibilityMapPolygonCalculationMethodBuffer')
+            }
+        ]
+    
+        const hasIsochroneEngine = this.props.availableRoutingCapabilities.some((capability) =>
+            capability.methods.includes('isochrone') && capability.modes.includes('walking')
+        );
+        if (hasIsochroneEngine) {
+            accessibilityPolygonCalculationMethods.push({
+                value: 'isochrone',
+                label: this.props.t('transit:transitRouting:AccessibilityMapPolygonCalculationMethodIsochrone')
+            })
+        }
+
         return (
             <React.Fragment>
                 <form
@@ -465,6 +484,20 @@ class AccessibilityMapForm extends ChangeEventsForm<AccessibilityMapFormProps, A
                                     }
                                 />
                             </InputWrapper>
+                            {accessibilityPolygonCalculationMethods.length >= 1 && (
+                                <InputWrapper label={this.props.t('transit:transitRouting:AccessibilityMapPolygonCalculationMethod')}>
+                                    <InputSelect
+                                        id={`formFieldTransitAccessibilityMapPolygonCalculationMethod${routingId}`}
+                                        value={routing.attributes.polygonCalculationMethod}
+                                        choices={accessibilityPolygonCalculationMethods}
+                                        noBlank={true}
+                                        t={this.props.t}
+                                        onValueChange={(e) =>
+                                            this.onValueChange('polygonCalculationMethod', { value: e.target.value })
+                                        }
+                                    />
+                                </InputWrapper>
+                            )}
                         </div>
                     </Collapsible>
 

@@ -5,6 +5,7 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import { EventManagerMock, TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import events from 'events';
 import { v4 as uuidV4 } from 'uuid';
 import { NodeAttributes } from 'transition-common/lib/services/nodes/Node';
@@ -45,7 +46,7 @@ const mockedGetNodesInBirdDistanceFromPoint = nodesDbQueries.getNodesInBirdDista
 
 const eventEmitter = new events.EventEmitter();
 const eventManager = EventManagerMock.eventManagerMock;
-const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').tableFrom;
+const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).tableFrom;
 // Actual response does not matter for this test, just return 0s for every destination
 mockTableFrom.mockImplementation(async (params) => ({ query: '', durations: params.destinations.map((d) => 0), distances: params.destinations.map((d) => 0) }));
 

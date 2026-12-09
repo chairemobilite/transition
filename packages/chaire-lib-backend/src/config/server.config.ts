@@ -50,9 +50,9 @@ export type TrRoutingConfig = {
     // support it in both batch and single calculation
 };
 
-export type OsrmRoutingConfig = {
+export type RoutingEngineConfig = {
     /**
-     * Port used to access OSRM, either locally or remotely.
+     * Port used to access the routing engine, either locally or remotely.
      */
     port: number | null;
     /**
@@ -61,13 +61,18 @@ export type OsrmRoutingConfig = {
      */
     host: string | null;
     /**
-     * If true, a local instance of OSRM will be started when launching transition (client).
+     * If true, a local instance of the routing engine will be started when launching transition (client).
      */
     autoStart: boolean;
     /**
      * If true, this mode will be configured, otherwise it will be left out. Usable when routing paths.
      */
     enabled: boolean;
+};
+
+export type ValhallaConfig = {
+    port: number;
+    host: string | null;
 };
 
 // TODO Some project config option depend on the application, so should not be
@@ -85,6 +90,10 @@ export type ServerSideProjectConfiguration = {
      * support more than a single engine per mode
      */
     routing: {
+        /**
+         * Shared Valhalla instance, which can route all supported modes using dynamic costing.
+         */
+        valhalla?: ValhallaConfig;
         transit: {
             defaultEngine: string;
             engines: {
@@ -107,7 +116,7 @@ export type ServerSideProjectConfiguration = {
         [key in RoutingMode]?: {
             defaultEngine: string;
             engines: {
-                osrmRouting?: OsrmRoutingConfig;
+                osrmRouting?: RoutingEngineConfig;
             };
         };
     };
@@ -167,6 +176,10 @@ setProjectConfigurationCommon<ServerSideProjectConfiguration>({
     // Initialize runtime directory at the root of the repo
     projectDirectory: path.normalize(`${__dirname}/../../../../runtime/`),
     routing: {
+        valhalla: {
+            port: 8002,
+            host: null
+        },
         transit: {
             defaultEngine: 'trRouting',
             engines: {

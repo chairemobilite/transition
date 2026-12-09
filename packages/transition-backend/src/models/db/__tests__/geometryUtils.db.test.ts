@@ -7,7 +7,7 @@
 import { v4 as uuidV4 } from 'uuid';
 import knex from 'chaire-lib-backend/lib/config/shared/db.config';
 import {
-    clipPolygon,
+    unionCircles,
     getPOIsWithinBirdDistanceFromPoint,
     getPOIsWithinBirdDistanceFromNodes
 } from '../geometryUtils.db.queries';
@@ -26,11 +26,11 @@ afterAll(async () => {
     await knex.destroy();
 });
 
-describe('clipPolygon', () => {
+describe('unionCircles', () => {
 
     test('should return empty array for empty circles input', async () => {
         const circles: Array<{ center: [number, number]; radiusKm: number }> = [];
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         expect(result).toEqual([]);
     });
@@ -40,7 +40,7 @@ describe('clipPolygon', () => {
             { center: [-73.5, 45.5] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Should return MultiPolygon coordinates array
         expect(Array.isArray(result)).toBe(true);
@@ -88,7 +88,7 @@ describe('clipPolygon', () => {
             { center: [-73.505, 45.505] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Should merge into 1 polygon
         expect(result.length).toBe(1);
@@ -108,7 +108,7 @@ describe('clipPolygon', () => {
             { center: [-73.7, 45.7] as [number, number], radiusKm: 0.2 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Should have 3 separate polygons
         expect(result.length).toBe(3);
@@ -133,7 +133,7 @@ describe('clipPolygon', () => {
             { center: [-73.506, 45.5] as [number, number], radiusKm: 0.3 }   // ~236m from second, will overlap
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Three overlapping circles should merge into 1 polygon
         expect(result.length).toBe(1);
@@ -152,7 +152,7 @@ describe('clipPolygon', () => {
             { center: [-73.53, 45.53] as [number, number], radiusKm: 0.5 }  // ~3km away, separate
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Small circle inside large merges, medium circle separate = 2 polygons
         expect(result.length).toBe(2);
@@ -178,7 +178,7 @@ describe('clipPolygon', () => {
         }
 
         const startTime = Date.now();
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
         const duration = Date.now() - startTime;
 
         expect(Array.isArray(result)).toBe(true);
@@ -195,7 +195,7 @@ describe('clipPolygon', () => {
             { center: [0, 0] as [number, number], radiusKm: 0.5 }          // Equator/prime meridian
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Should have 3 separate polygons
         expect(result.length).toBe(3);
@@ -213,7 +213,7 @@ describe('clipPolygon', () => {
             { center: [-73.5, 45.5] as [number, number], radiusKm: 0.01 } // 10m radius
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         expect(result.length).toBe(1);
         expect(result[0][0].length).toBe(25);
@@ -224,7 +224,7 @@ describe('clipPolygon', () => {
             { center: [-73.5, 45.5] as [number, number], radiusKm: 10 } // 10km radius
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         expect(result.length).toBe(1);
         expect(result[0][0].length).toBe(25);
@@ -243,8 +243,8 @@ describe('clipPolygon', () => {
             { center: [-73.6, 45.6] as [number, number], radiusKm: 0.3 }
         ];
 
-        const result1 = await clipPolygon(circles);
-        const result2 = await clipPolygon(circles);
+        const result1 = await unionCircles(circles);
+        const result2 = await unionCircles(circles);
 
         expect(result1.length).toBe(result2.length);
 
@@ -266,7 +266,7 @@ describe('clipPolygon', () => {
             { center: [-73.5, 45.5] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Create a MultiPolygon GeoJSON and verify it's valid in PostGIS
         const multiPolygon = {
@@ -304,9 +304,9 @@ describe('clipPolygon', () => {
 
         // Call multiple times in parallel
         const results = await Promise.all([
-            clipPolygon(circles1),
-            clipPolygon(circles2),
-            clipPolygon(circles3)
+            unionCircles(circles1),
+            unionCircles(circles2),
+            unionCircles(circles3)
         ]);
 
         // All should succeed
@@ -323,9 +323,9 @@ describe('clipPolygon', () => {
         ];
 
         // Execute multiple times
-        await clipPolygon(circles);
-        await clipPolygon(circles);
-        await clipPolygon(circles);
+        await unionCircles(circles);
+        await unionCircles(circles);
+        await unionCircles(circles);
 
         // Check that no temp tables are left behind
         // Note: temp tables auto-drop on commit, so there should be none or very few
@@ -347,7 +347,7 @@ describe('clipPolygon', () => {
             { center: [0, 0] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         expect(result.length).toBe(1);
         expect(result[0][0].length).toBe(25);
@@ -368,7 +368,7 @@ describe('clipPolygon', () => {
             { center: [NaN, 45.5] as [number, number], radiusKm: 0.5 }
         ];
 
-        await expect(clipPolygon(invalidCircles)).rejects.toThrow();
+        await expect(unionCircles(invalidCircles)).rejects.toThrow();
     });
 
     test('should handle circles that touch but do not overlap', async () => {
@@ -381,7 +381,7 @@ describe('clipPolygon', () => {
             { center: [-73.5 + 0.0128, 45.5] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Touching circles might merge into 1 polygon or stay as 2, depending on precision
         expect(result.length).toBeGreaterThanOrEqual(1);
@@ -393,7 +393,7 @@ describe('clipPolygon', () => {
             { center: [-73.123456789, 45.987654321] as [number, number], radiusKm: 0.5 }
         ];
 
-        const result = await clipPolygon(circles);
+        const result = await unionCircles(circles);
 
         // Check that coordinates have reasonable precision (not excessive decimals)
         const ring = result[0][0];

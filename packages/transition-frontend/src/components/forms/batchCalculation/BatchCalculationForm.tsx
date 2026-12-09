@@ -19,6 +19,7 @@ import TransitBatchRoutingCalculator from 'transition-common/lib/services/transi
 import TransitOdDemandFromCsv from 'transition-common/lib/services/transitDemand/TransitOdDemandFromCsv';
 import GenericCsvImportAndMappingForm from '../csv/GenericCsvImportAndMappingForm';
 import type { BatchRoutingOdDemandFromCsvAttributes } from 'transition-common/lib/services/transitDemand/types';
+import { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 export interface BatchCalculationFormProps {
     initialValues?: {
@@ -26,7 +27,7 @@ export interface BatchCalculationFormProps {
         demand: BatchRoutingOdDemandFromCsvAttributes;
         calculationName?: string;
     };
-    availableRoutingModes?: string[];
+    availableRoutingCapabilities?: RoutingEngineCapabilities[];
     onEnd: () => void;
 }
 
@@ -129,7 +130,7 @@ const BatchCalculationForm: React.FunctionComponent<BatchCalculationFormProps & 
                 <React.Fragment>
                     <h4>{props.t('transit:batchCalculation:ConfigureParameters')}</h4>
                     <ConfigureBatchCalculationForm
-                        availableRoutingModes={props.availableRoutingModes}
+                        availableRoutingCapabilities={props.availableRoutingCapabilities}
                         routingParameters={routingParameters}
                         onUpdate={onParametersUpdate}
                         scenarioCollection={scenarioCollection}

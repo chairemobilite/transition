@@ -6,6 +6,7 @@
  */
 import type { JSX } from 'react';
 import type React from 'react';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 /** These are various locations in the layout where a widget can be drawn.
  *
@@ -30,6 +31,7 @@ export interface LayoutSectionProps {
 
 export type PanelSectionProps = LayoutSectionProps & {
     parentRef?: React.RefObject<HTMLDivElement>;
+    availableRoutingCapabilities?: RoutingEngineCapabilities[];
 };
 
 /**

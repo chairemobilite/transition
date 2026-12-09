@@ -7,6 +7,7 @@
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import type AccessibilityMapRouting from './TransitAccessibilityMapRouting';
 import { TransitDemandFromCsv, type DemandCsvAttributes } from '../transitDemand/TransitDemandFromCsv';
+import { AccessibilityPolygonCalculationMethod } from './TransitAccessibilityMapRouting';
 
 export interface TransitDemandFromCsvAccessMapAttributes extends DemandCsvAttributes {
     projection?: string;
@@ -17,6 +18,7 @@ export interface TransitDemandFromCsvAccessMapAttributes extends DemandCsvAttrib
     withGeometries?: boolean;
     calculatePois?: boolean;
     calculatePopulation?: boolean;
+    polygonCalculationMethod?: AccessibilityPolygonCalculationMethod
     cpuCount?: number;
     maxCpuCount?: number;
 }

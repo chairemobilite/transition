@@ -53,7 +53,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonResponse = jest.fn() as jest.MockedFunction<Response['json']>;
@@ -74,13 +74,43 @@ describe('OSRM Mode tests', () => {
 
     });
 
+    test('Test continueStraight parameter', async () => {
+        const aMode = new OSRMMode('walking', '', 4000);
+
+        const params = {
+            mode: 'walking' as const,
+            points: {
+                type: 'FeatureCollection' as const,
+                features: [
+                    TestUtils.makePoint([-73, 45]),
+                    TestUtils.makePoint([-73.1, 45.1])
+                ]
+            },
+            continueStraight: true
+        };
+
+        mockedFetch.mockResolvedValue(
+            new Response(JSON.stringify({ code: 'Ok' }), { status: 200 })
+        );
+
+        await aMode.route(params);
+
+        expect(mockedFetch).toHaveBeenCalledWith(
+            'http://localhost:4000/route/v1/walking/-73,45;-73.1,45.1?alternatives=false&steps=false&annotations=false&continue_straight=true&geometries=geojson&overview=full',
+            { headers: { 'Accept-Encoding': 'identity' } }
+        );
+    });
+
     test('Route geometries are always GeoJSON', async () => {
         const aMode = new OSRMMode('walking', '', 4000);
 
         // A socket client could send any option, even if the type does not allow it
         const params = {
             mode: 'walking' as const,
-            points: [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([-73.1, 45.1])],
+            points: {
+                type: 'FeatureCollection' as const,
+                features: [TestUtils.makePoint([-73, 45]), TestUtils.makePoint([-73.1, 45.1])]
+            },
             geometries: 'polyline'
         };
         mockedFetch.mockResolvedValue(new Response(JSON.stringify({ code: 'Ok' }), { status: 200 }));
@@ -116,7 +146,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonResponse = jest.fn() as jest.MockedFunction<Response['json']>;
@@ -140,7 +170,7 @@ describe('OSRM Mode tests', () => {
 
         const params = {
             mode: 'walking' as const,
-            points: [origin, destination1]
+            points: { type: 'FeatureCollection' as const, features: [origin, destination1] }
         };
 
         const jsonObject = {

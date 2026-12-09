@@ -7,6 +7,16 @@
 import type GeoJSON from 'geojson';
 import type { RoutingMode } from '../../config/routingModes';
 
+export type RoutingEngine = 'osrm' | 'valhalla' | 'manual' | 'engineCustom';
+
+export type RoutingCalculationMethod = 'route' | 'mapMatch' | 'tableFrom' | 'tableTo' | 'isochrone';
+
+export interface RoutingEngineCapabilities {
+    engine: RoutingEngine;
+    modes: RoutingMode[];
+    methods: RoutingCalculationMethod[];
+}
+
 // FIXME Make sure these parameters are those that apply to map matching as the name implies
 export interface MapMatchParameters {
     mode: RoutingMode;
@@ -23,11 +33,14 @@ export interface MapMatchParameters {
     overview?: string;
 }
 
-// FIXME See if those parameters can/should be merged with TripRoutingQueryAttributes, using this one instead
 export interface RouteParameters {
     mode: RoutingMode;
     /**
-     * The collection of features by which the path should pass.
+     * Routing engine to use. If omitted, the routing service's default engine is used.
+     */
+    engine?: RoutingEngine;
+    /**
+     * The features through which the route should pass.
      */
     points: GeoJSON.FeatureCollection<GeoJSON.Point>;
     defaultRunningSpeed?: number | undefined | null; // we need default running speed for manual routing
@@ -38,19 +51,33 @@ export interface RouteParameters {
     annotations?: boolean;
     overview?: string;
     withAlternatives?: boolean;
+    continueStraight?: boolean;
 }
 
 export interface TableFromParameters {
     mode: RoutingMode;
+    engine?: RoutingEngine;
     origin: GeoJSON.Feature<GeoJSON.Point>;
     destinations: GeoJSON.Feature<GeoJSON.Point>[];
 }
 
 export interface TableToParameters {
     mode: RoutingMode;
+    engine?: RoutingEngine;
     origins: GeoJSON.Feature<GeoJSON.Point>[];
     destination: GeoJSON.Feature<GeoJSON.Point>;
 }
+
+export type IsochroneParameters = {
+    mode: RoutingMode;
+    engine?: RoutingEngine;
+    center: GeoJSON.Point;
+} & (
+    // timeContours: minutes
+    // distanceContours: kilometers
+    | { timeContours: number[]; distanceContours?: never }
+    | { distanceContours: number[]; timeContours?: never }
+);
 
 export interface MapLeg {
     /** Distance in meters */
@@ -99,8 +126,23 @@ export interface RouteResults {
 
 export interface TableResults {
     query: string;
-    durations: number[];
-    distances: number[];
+    durations: (number | null)[];
+    distances: (number | null)[];
+}
+
+export interface IsochroneResults {
+    features: GeoJSON.Feature<
+        GeoJSON.Polygon | GeoJSON.MultiPolygon,
+        IsochroneProperties
+    >[];
+}
+
+export interface IsochroneProperties {
+    /**
+     * The requested time or distance threshold.
+     */
+    contour: number;
+    metric: 'time' | 'distance';
 }
 
 export interface RoutingService {
@@ -170,6 +212,18 @@ export interface RoutingService {
      * @returns table results
      */
     tableTo(params: TableToParameters): Promise<TableResults>;
+
+    /**
+     * Compute the isochrone at the supplied center point
+     *
+     * The 'mode' parameter specifies the transportation mode to use to
+     * calculate this isochrone.
+     *
+     *
+     * @param params
+     * @returns isochrone results
+     */
+    isochrone(params: IsochroneParameters): Promise<IsochroneResults>;
 }
 
 /**
@@ -190,9 +244,11 @@ export default abstract class RoutingServiceBase implements RoutingService {
 
     public abstract mapMatch(params: MapMatchParameters): Promise<MapMatchingResults>;
 
-    public abstract route(params: MapMatchParameters): Promise<RouteResults>;
+    public abstract route(params: RouteParameters): Promise<RouteResults>;
 
     public abstract tableFrom(params: TableFromParameters): Promise<TableResults>;
 
     public abstract tableTo(params: TableToParameters): Promise<TableResults>;
+
+    public abstract isochrone(params: IsochroneParameters): Promise<IsochroneResults>;
 }

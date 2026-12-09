@@ -13,14 +13,14 @@ import type osrm from 'osrm'; // Types from the osrm API definition see https://
 
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
-import type { TransitionRouteOptions, TransitionMatchOptions } from 'chaire-lib-common/lib/api/OSRMRouting';
+import type { OSRMMatchOptions } from 'chaire-lib-common/lib/api/Routing';
 
 import fetchRetry from 'fetch-retry';
 const fetch = fetchRetry(global.fetch);
 
 type OSRMServiceTypes = 'route' | 'nearest' | 'table' | 'match' | 'trip' | 'tile';
 
-type OSRMOptions = osrm.MatchOptions | osrm.RouteOptions | osrm.TableOptions;
+type OSRMOptions = RoutingService.RouteParameters | OSRMMatchOptions | osrm.TableOptions;
 
 const COMMON_FETCH_OPTIONS = {
     headers: {
@@ -72,34 +72,28 @@ class OSRMMode {
         }
     }
 
-    public async route(params: TransitionRouteOptions): Promise<Status.Status<osrm.RouteResults>> {
+    public async route(params: RoutingService.RouteParameters): Promise<Status.Status<osrm.RouteResults>> {
         this.validateParamMode(params.mode);
         //TODO validate that points is not empty?? Does it make sense ?
 
         // Fill in default values if they are not defined. The geometries are
         // always GeoJSON, even if the parameters ask otherwise.
-        const parameters = _merge(
-            {
-                alternatives: params?.withAlternatives === true ? true : false,
-                steps: false,
-                annotations: false, // use "nodes" to get all osm nodes ids
-                overview: 'full',
-                continue_straight: 'default'
-            },
-            params,
-            { geometries: 'geojson' as const }
-        );
+        const parameters = {
+            alternatives: params.withAlternatives === true,
+            steps: params.showSteps ?? false,
+            annotations: params.annotations ?? false, // use "nodes" to get all osm nodes ids
+            overview: params.overview ?? 'full',
+            continue_straight: params.continueStraight ?? 'default',
+            geometries: 'geojson' as const
+        };
 
         const optionKeys = ['alternatives', 'steps', 'annotations', 'continue_straight', 'geometries', 'overview'];
 
-        const routeQuery = this.buildOsrmQuery('route', params.points, optionKeys, parameters);
+        const routeQuery = this.buildOsrmQuery('route', params.points.features, optionKeys, parameters);
 
         const response = await fetch(routeQuery, COMMON_FETCH_OPTIONS);
 
-        const routingResultJson = await response.json();
-
-        //TODO Validate that this is used somewhere. Not part of the object definition
-        routingResultJson.query = routeQuery;
+        const routingResultJson = await response.json() as osrm.RouteResults;
 
         // Process result if OSRM returned a valid response
         if (response.ok) {
@@ -109,7 +103,7 @@ class OSRMMode {
         }
     }
 
-    public async match(params: TransitionMatchOptions): Promise<Status.Status<osrm.MatchResults>> {
+    public async match(params: OSRMMatchOptions): Promise<Status.Status<osrm.MatchResults>> {
         this.validateParamMode(params.mode);
 
         //TODO validate that points is not empty?? Does it make sense ?
@@ -268,7 +262,7 @@ class OSRMMode {
         service: OSRMServiceTypes,
         features: GeoJSON.Feature<GeoJSON.Point>[],
         optionsKeys: string[],
-        params: OSRMOptions
+        params: OSRMOptions | Record<string, unknown>
     ): string {
         // Build the http://host:port/ part
         const prefix = this.buildUrlPrefix();
