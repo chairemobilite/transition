@@ -55,6 +55,7 @@
   "CalculateRouting": "Routing calculation",
   "CalculateOdRouting": "OD routing calculation",
   "CalculateAccessibilityMap": "Accessibility polygon calculation",
+  "AccessibilityMapPolygonGeneration": "Generating accessibility polygons",
   "UpdatingPathRoute": "Updating path route",
   "SmoothingPath": "Smoothing path",
   "CalculatingCurves": "Calculating curve analysis",

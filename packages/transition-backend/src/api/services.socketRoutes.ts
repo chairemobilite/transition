@@ -254,7 +254,8 @@ export default function (socket: EventEmitter, userId?: number) {
             try {
                 const resultsWithPolygon = await TransitAccessibilityMapCalculator.calculateWithPolygons(
                     routingAttributes,
-                    options
+                    options,
+                    socket
                 );
                 callback(Status.createOk(resultsWithPolygon));
             } catch (error) {

@@ -503,7 +503,11 @@ describe('accessibility map calculation routes', () => {
         mockedCalculateMapWithPolygon.mockResolvedValueOnce(results);
         socketStub.emit('accessibiliyMap.calculateWithPolygons', accessibilytMapCalculationAttributes, options, (response) => {
             expect(Status.isStatusOk(response)).toBe(true);
-            expect(mockedCalculateMapWithPolygon).toHaveBeenCalledWith(accessibilytMapCalculationAttributes, options);
+            expect(mockedCalculateMapWithPolygon).toHaveBeenCalledWith(
+                accessibilytMapCalculationAttributes,
+                options,
+                socketStub
+            );
             expect(response).toEqual(Status.createOk(results));
             done();
         });
@@ -516,7 +520,11 @@ describe('accessibility map calculation routes', () => {
         const error = new TrError(message, code, localizedMessage);
         mockedCalculateMapWithPolygon.mockRejectedValueOnce(error);
         socketStub.emit('accessibiliyMap.calculateWithPolygons', accessibilytMapCalculationAttributes, options, function (status) {
-            expect(mockedCalculateMapWithPolygon).toHaveBeenCalledWith(accessibilytMapCalculationAttributes, options);
+            expect(mockedCalculateMapWithPolygon).toHaveBeenCalledWith(
+                accessibilytMapCalculationAttributes,
+                options,
+                socketStub
+            );
             expect(Status.isStatusError(status)).toBe(true);
             expect((status as any).error).toEqual(message);
             done();
