@@ -16,6 +16,7 @@ import type { TrRoutingRoute } from 'chaire-lib-common/lib/services/transitRouti
 import type { Route } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import APIResponseBase from './APIResponseBase';
 import type { TripRoutingQueryAttributes } from 'chaire-lib-common/lib/services/routing/types';
+import { type RouteAPIErrorCodes, toRouteAPIErrorCode } from './RouteAPIErrorCodes';
 
 type RouteAPIUnimodalResultResponse = {
     paths: Array<{
@@ -37,7 +38,7 @@ type RouteAPIUnimodalResultResponse = {
     }>;
     noRoutingReason?: {
         message: string;
-        code: string;
+        code: RouteAPIErrorCodes;
     };
 };
 
@@ -58,7 +59,7 @@ type RouteAPITransitResultResponse = {
     }>;
     noRoutingReason?: {
         message: string;
-        code: string;
+        code: RouteAPIErrorCodes;
     };
 };
 
@@ -191,7 +192,10 @@ export default class RouteAPIResponse extends APIResponseBase<
             noRoutingReason:
                 transitResultParams.error === undefined
                     ? undefined
-                    : { message: transitResultParams.error?.error, code: transitResultParams.error?.errorCode }
+                    : {
+                        message: transitResultParams.error?.error,
+                        code: toRouteAPIErrorCode(transitResultParams.error.errorCode)
+                    }
         };
     }
 
@@ -219,7 +223,10 @@ export default class RouteAPIResponse extends APIResponseBase<
             noRoutingReason:
                 unimodalResultParams.error === undefined
                     ? undefined
-                    : { message: unimodalResultParams.error?.error, code: unimodalResultParams.error?.errorCode }
+                    : {
+                        message: unimodalResultParams.error?.error,
+                        code: toRouteAPIErrorCode(unimodalResultParams.error.errorCode)
+                    }
         };
     }
 }
