@@ -530,7 +530,7 @@ export class TransitAccessibilityMapCalculator {
 
                 const polygons = results.flatMap((result) => result.features);
                 polygonCoordinates = await unionPolygonsPostGIS(polygons);
-                if (!polygonCoordinates) {
+                if (!polygonCoordinates || polygonCoordinates.length === 0) {
                     throw new Error('Could not generate accessibility polygon from routing isochrones');
                 }
 
