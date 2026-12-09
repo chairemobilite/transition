@@ -210,7 +210,7 @@ export interface ScheduleGenerationStrategy {
         realUnitCount: number;
     };
 }
-export abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy {
+abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy {
     // Shared methods for all strategies
     protected generateTrip(options: GenerateTripOptions) {
         try {
@@ -286,7 +286,7 @@ export abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy
     };
 }
 
-export class ScheduleStrategyFactory {
+class ScheduleStrategyFactory {
     static createStrategy(mode: ScheduleCalculationMode): ScheduleGenerationStrategy {
         switch (mode) {
         case ScheduleCalculationMode.ASYMMETRIC:
@@ -350,7 +350,7 @@ export class ScheduleStrategyFactory {
  * - `generateTrips`: Delegates to interval-based or unit-count-based generation strategies
  */
 
-export class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
+class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
     /**
      * Calculates resource requirements for transit scheduling
      *
@@ -803,7 +803,7 @@ export class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
         const { outboundIntervalSeconds, inboundIntervalSeconds } = options;
 
         // Check if intervals are specified
-        if (outboundIntervalSeconds !== null && inboundIntervalSeconds !== null) {
+        if (typeof outboundIntervalSeconds === 'number' && typeof inboundIntervalSeconds === 'number') {
             return this.generateTripsWithIntervals(options);
         } else {
             const {
@@ -832,7 +832,7 @@ export class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
     }
 }
 
-export class SymmetricScheduleStrategy extends BaseScheduleStrategy {
+class SymmetricScheduleStrategy extends BaseScheduleStrategy {
     calculateResourceRequirements(options: CalculateResourcesOptions) {
         const {
             period,
@@ -1321,7 +1321,6 @@ class Schedule extends ObjectWithHistory<ScheduleAttributes> implements Saveable
         return success;
     }
 
-    //TODO update test . (probably it's better to test generateForPeriodfunction instead. if the other test works, this one probably works too)
     generateForPeriod(periodShortname: string): { trips: SchedulePeriodTrip[] } {
         const resultStatus = this.generateForPeriodFunction(periodShortname);
         return { trips: Status.isStatusOk(resultStatus) ? Status.unwrap(resultStatus) : [] };
