@@ -83,7 +83,7 @@ class OSRMMode {
             steps: params.showSteps ?? false,
             annotations: params.annotations ?? false, // use "nodes" to get all osm nodes ids
             overview: params.overview ?? 'full',
-            continue_straight: 'default',
+            continue_straight: params.continueStraight ?? 'default',
             geometries: 'geojson' as const
         };
 
