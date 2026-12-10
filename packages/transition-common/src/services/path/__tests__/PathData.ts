@@ -7,6 +7,7 @@
 import { v4 as uuidV4 } from 'uuid';
 import _cloneDeep from 'lodash/cloneDeep';
 import Path, { PathAttributes } from '../Path';
+import { TimeAndDistance } from '../PathTypes';
 
 const defaultLineId = uuidV4();
 const node1Id = uuidV4();
@@ -218,7 +219,8 @@ export const getPathObjectWithData = ({
 
 export const getPathObject = ({
     lineId = defaultLineId,
-    pathCollection
+    pathCollection,
+    travelTimeMultiplier = 1
 }, pathType: 'default' | 'gtfs' | 'smallReal') => {
     const attributes: any = pathType === 'default' ?
         getPathAttributesWithData(true, { lineId }) :
@@ -226,6 +228,17 @@ export const getPathObject = ({
     attributes.line_id = lineId;
     // Make sure to generate paths with different IDs each time
     attributes.id = uuidV4();
+
+    if (travelTimeMultiplier !== 1) {
+        // Multiply by the multiplier the segment's travel times, travelTimeWithoutDwellTimesSeconds, and update the opeartingTimeWithoutLayerTimeSeconds and operatingTimeWithLayoverTimeSeconds
+        if (attributes.data.segments && attributes.data.travelTimeWithoutDwellTimesSeconds !== undefined) {
+            attributes.data.segments.forEach((segment: TimeAndDistance) => segment.travelTimeSeconds *= travelTimeMultiplier)
+            attributes.data.travelTimeWithoutDwellTimesSeconds *= travelTimeMultiplier;
+            attributes.data.operatingTimeWithoutLayoverTimeSeconds = attributes.data.travelTimeWithoutDwellTimesSeconds + attributes.data.totalDwellTimeSeconds;
+            attributes.data.operatingTimeWithLayoverTimeSeconds = attributes.data.operatingTimeWithoutLayoverTimeSeconds + attributes.data.layoverTimeSeconds;
+        }
+    }
+
     const path = new Path(attributes, true);
     pathCollection.add(path);
     return path;
