@@ -10,6 +10,14 @@ import Preferences from 'chaire-lib-common/lib/config/Preferences';
 import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
 import { kphToMps } from 'chaire-lib-common/lib/utils/PhysicsUtils';
+import { EventEmitter } from 'events';
+import * as Status from 'chaire-lib-common/lib/utils/Status';
+import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
+import {
+    buildRoutedPathGeometry,
+    generatePathGeographyFromRouting,
+    hasRoutedSegmentDurations
+} from '../PathGeographyGenerator';
 jest.mock('../PathGeographyGenerator');
 
 const defaultRoutingRadiusMeters = Preferences.current.transit.nodes.defaultRoutingRadiusMeters;
@@ -961,3 +969,134 @@ test('Update Geography with manual routing type for terminal nodes', async () =>
         }
     }));
 });
+
+describe('updateGeography with rail curve speed limits', () => {
+    const mockedBuildRoutedPathGeometry = buildRoutedPathGeometry as jest.MockedFunction<typeof buildRoutedPathGeometry>;
+    const mockedGenerate = generatePathGeographyFromRouting as jest.MockedFunction<typeof generatePathGeographyFromRouting>;
+    const mockedHasRoutedSegmentDurations = hasRoutedSegmentDurations as jest.MockedFunction<typeof hasRoutedSegmentDurations>;
+    const socketMock = new EventEmitter();
+    const curveSegmentDurationsSocketMock = jest.fn();
+    socketMock.on('transitPaths.curveSegmentDurations', curveSegmentDurationsSocketMock);
+    serviceLocator.addService('socketEventManager', socketMock);
+
+    const matching = {
+        tracepoints: [node1, node2],
+        matchings: [{ confidence: 99, distance: 1000, duration: 66.67, legs: [{ distance: 1000, duration: 66.67 }] }]
+    };
+    const curveSegmentDurations = [
+        { calculatedSegmentDurationSeconds: 100, noDwellTimeDurationSeconds: 80 },
+        { calculatedSegmentDurationSeconds: 50, noDwellTimeDurationSeconds: 40 }
+    ];
+    const routedGeometry = {
+        coordinates: [[-73.7, 45.3], [-73.71, 45.31], [-73.72, 45.32], [-73.73, 45.33], [-73.74, 45.34]],
+        nodeSegments: [
+            { coordinatesStartIndex: 0, routedDurationSeconds: 60, distanceMeters: 600 },
+            { coordinatesStartIndex: 2, routedDurationSeconds: 30, distanceMeters: 300 }
+        ],
+        trailingSegment: { coordinatesStartIndex: 3, routedDurationSeconds: 20, distanceMeters: 200 }
+    };
+    const manualService = routingServiceManager.getRoutingServiceForEngine('manual');
+    const previousManualMapMatch = manualService.mapMatch;
+
+    const createRailPath = (data: Record<string, unknown>, mode = 'rail') => {
+        const railPath = new TransitPathStub({
+            id: 'railPath',
+            line_id: line.get('id'),
+            nodes: [node1.properties.id, node2.properties.id, node3.properties.id],
+            data: {
+                nodeTypes: ['manual', 'manual', 'manual'],
+                routingEngine: 'manual',
+                routingMode: 'driving',
+                defaultRunningSpeedKmH: 80,
+                defaultAcceleration: 1,
+                defaultDeceleration: 1.2,
+                applyRailCurveSpeedLimits: true,
+                ...data
+            }
+        }) as any;
+        railPath.getMode = () => mode;
+        railPath.refreshStats = jest.fn();
+        railPath.validate = jest.fn();
+        railPath.emptyGeography = jest.fn();
+        return railPath;
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        manualService.mapMatch = jest.fn().mockResolvedValue(matching);
+        mockedBuildRoutedPathGeometry.mockReturnValue(routedGeometry);
+        mockedHasRoutedSegmentDurations.mockReturnValue(false);
+        curveSegmentDurationsSocketMock.mockImplementation((_request, callback) =>
+            callback(Status.createOk(curveSegmentDurations))
+        );
+    });
+
+    afterAll(() => {
+        manualService.mapMatch = previousManualMapMatch;
+    });
+
+    test('requests the curve segment durations and generates the geography with them', async () => {
+        const railPath = createRailPath({});
+
+        await updateGeography(railPath);
+
+        // The trailing segment after the last node is not sent
+        expect(curveSegmentDurationsSocketMock).toHaveBeenCalledWith(
+            {
+                coordinates: routedGeometry.coordinates.slice(0, 4),
+                stopCoordinateIndices: [0, 2, 3],
+                mode: 'rail',
+                runningSpeedKmH: 80,
+                accelerationMps2: 1,
+                decelerationMps2: 1.2
+            },
+            expect.any(Function)
+        );
+        expect(mockedGenerate).toHaveBeenCalledWith(
+            railPath,
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            curveSegmentDurations
+        );
+        expect(railPath.emptyGeography).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        { description: 'the option is not set', data: { applyRailCurveSpeedLimits: undefined }, mode: 'rail', routedDuration: false },
+        { description: 'the option is false', data: { applyRailCurveSpeedLimits: false }, mode: 'rail', routedDuration: false },
+        { description: 'the mode is not a rail mode', data: {}, mode: 'bus', routedDuration: false },
+        { description: 'the durations come from the routing engine', data: {}, mode: 'rail', routedDuration: true }
+    ])('does not request the curve segment durations when $description', async ({ data, mode, routedDuration }) => {
+        mockedHasRoutedSegmentDurations.mockReturnValue(routedDuration);
+        const railPath = createRailPath(data, mode);
+
+        await updateGeography(railPath);
+
+        expect(curveSegmentDurationsSocketMock).not.toHaveBeenCalled();
+        expect(mockedGenerate).toHaveBeenCalledWith(railPath, expect.anything(), expect.anything(), undefined, undefined);
+    });
+
+    test('does not request the curve segment durations for a path without node segment', async () => {
+        mockedBuildRoutedPathGeometry.mockReturnValue({ ...routedGeometry, nodeSegments: [] });
+        const railPath = createRailPath({});
+
+        await updateGeography(railPath);
+
+        expect(curveSegmentDurationsSocketMock).not.toHaveBeenCalled();
+        expect(mockedGenerate).toHaveBeenCalledWith(railPath, expect.anything(), expect.anything(), undefined, undefined);
+    });
+
+    test('empties the geography when the server returns an error', async () => {
+        curveSegmentDurationsSocketMock.mockImplementation((_request, callback) =>
+            callback(Status.createError('server error'))
+        );
+        const railPath = createRailPath({});
+
+        await updateGeography(railPath);
+
+        expect(mockedGenerate).not.toHaveBeenCalled();
+        expect(railPath.emptyGeography).toHaveBeenCalled();
+    });
+});
+

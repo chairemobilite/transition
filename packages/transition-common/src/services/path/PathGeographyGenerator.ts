@@ -17,7 +17,7 @@ import {
 import type Path from './Path';
 import type { PeriodSegmentData, PathAttributesData } from './Path';
 import { buildPeriodSegmentData } from './PathSegmentTimeUtils';
-import type { TimeAndDistance, TypeNodeChange, SegmentChangeInfo } from './PathTypes';
+import type { TimeAndDistance, TypeNodeChange, SegmentChangeInfo, SegmentDuration } from './PathTypes';
 
 const MIN_TRAVEL_TIME_FOR_DWELL_SECONDS = 15;
 
@@ -58,13 +58,6 @@ type NewSegmentInfo = {
 /** Each current segment's previous (initial) state before the edit, discriminated by `isNew`. */
 type InitialSegmentInfo = PreservedSegmentInfo | NewSegmentInfo;
 
-type SegmentDuration = {
-    /** Travel time including acceleration and deceleration phases at each stop */
-    calculatedSegmentDurationSeconds: number;
-    /** Travel time at constant speed without acceleration/deceleration, as if the vehicle did not stop */
-    noDwellTimeDurationSeconds: number;
-};
-
 /** Snapped node points and legs returned by the routing engine for a path. */
 type RoutingResult = {
     points: Geojson.Feature<Geojson.Point>[];
@@ -82,7 +75,7 @@ type RoutedSegment = {
 };
 
 /** Coordinates of the routed path, split into segments. */
-type RoutedPathGeometry = {
+export type RoutedPathGeometry = {
     coordinates: Geojson.Position[];
     /** One segment between each pair of consecutive nodes */
     nodeSegments: RoutedSegment[];
@@ -101,6 +94,8 @@ type ComputeSegmentDataParams = {
     nodeId: string | undefined;
     initial: SegmentData;
     changesInfo: SegmentChangeInfo;
+    /** Durations with the speed limits of the rail curves, used instead of the ones calculated from the running speed */
+    curveSegmentDuration?: SegmentDuration;
 };
 
 /** Output of computing a single segment's data: durations and dwell time. */
@@ -149,6 +144,18 @@ const appendLegCoordinates = (leg: MapLeg, globalCoordinates: Geojson.Position[]
 };
 
 /**
+ * Whether the segment durations of a path come from the routing engine, or are calculated from the
+ * path's running speed (`defaultRunningSpeedKmH`). The routing engine 'engine', or a path without
+ * running speed, uses the routed durations. Other engines ('engineCustom' and 'manual') use the
+ * running speed.
+ *
+ * @param path - The path object
+ * @returns `true` when the routed durations are used
+ */
+export const hasRoutedSegmentDurations = (path: Path): boolean =>
+    path.getData('routingEngine') === 'engine' || _isBlank(path.getData('defaultRunningSpeedKmH'));
+
+/**
  * Calculates the travel duration for a single segment, accounting for acceleration and deceleration.
  *
  * The running speed is determined by the routing engine setting:
@@ -166,7 +173,7 @@ const appendLegCoordinates = (leg: MapLeg, globalCoordinates: Geojson.Position[]
  * @param segmentLengthMeters - Segment distance in meters (from routing engine)
  * @param routedDurationSeconds - Segment duration in seconds (from routing engine)
  * @returns `calculatedSegmentDurationSeconds` (with accel/decel) and `noDwellTimeDurationSeconds` (without)
- * @throws TrError if the calculated duration is zero or negative
+ * @throws TrError if the routed duration is zero
  */
 const calculateSegmentDuration = (
     path: Path,
@@ -175,12 +182,11 @@ const calculateSegmentDuration = (
 ): SegmentDuration => {
     const acceleration = path.getData('defaultAcceleration') as number;
     const deceleration = path.getData('defaultDeceleration') as number;
-    const routingEngine = path.getData('routingEngine') as string;
     const defaultRunningSpeedKmH = path.getData('defaultRunningSpeedKmH') as number;
 
     // When the routing engine is 'engine', segment duration comes from the router.
     // Otherwise ('engineCustom'/'manual'), duration is derived from defaultRunningSpeedKmH.
-    const usesRoutedDuration = routingEngine === 'engine' || _isBlank(defaultRunningSpeedKmH);
+    const usesRoutedDuration = hasRoutedSegmentDurations(path);
 
     // Coincident nodes/waypoints produce a zero-duration leg; catch it before dividing by zero below
     if (usesRoutedDuration && routedDurationSeconds === 0) {
@@ -205,14 +211,6 @@ const calculateSegmentDuration = (
         segmentLengthMeters,
         runningSpeedMps
     );
-
-    if (calculatedSegmentDurationSeconds <= 0 || !isFinite(calculatedSegmentDurationSeconds)) {
-        throw new TrError(
-            'Error trying to generate a path geography. There was an error while calculating segment duration.',
-            'PUPDGEO0001',
-            'TransitPathCannotUpdateGeographyBecauseErrorCalculatingSegmentDuration'
-        );
-    }
 
     const segmentDuration: SegmentDuration = { calculatedSegmentDurationSeconds, noDwellTimeDurationSeconds };
     return segmentDuration;
@@ -670,13 +668,23 @@ const resolveSegmentDwellTime = (params: {
  * dwell time 0 (layover is separate). Travel-time preservation/scaling against the previous data is
  * handled later by {@link computeSegmentTravelTimes}.
  *
- * @param params - The segment parameters (path, index, distance, duration, nodeId, previous data, changes info)
+ * @param params - The segment parameters (path, index, distance, duration, nodeId, previous data, changes info,
+ * curve durations)
  * @returns The segment duration and dwell time
+ * @throws TrError if the duration is zero, negative or not finite
  */
 const computeSegmentData = (params: ComputeSegmentDataParams): ComputeSegmentDataResult => {
     const { path, segmentIndex, routedDurationSeconds, distanceMeters, nodeId, initial, changesInfo } = params;
 
-    const duration = calculateSegmentDuration(path, distanceMeters, routedDurationSeconds);
+    const duration =
+        params.curveSegmentDuration ?? calculateSegmentDuration(path, distanceMeters, routedDurationSeconds);
+    if (duration.calculatedSegmentDurationSeconds <= 0 || !isFinite(duration.calculatedSegmentDurationSeconds)) {
+        throw new TrError(
+            'Error trying to generate a path geography. There was an error while calculating segment duration.',
+            'PUPDGEO0001',
+            'TransitPathCannotUpdateGeographyBecauseErrorCalculatingSegmentDuration'
+        );
+    }
     // First segment's departure is the path start — no dwell time (layover is separate)
     const nodeDwellTimeSeconds = segmentIndex === 0 ? 0 : getDwellTimeSecondsForNode(path, nodeId);
 
@@ -764,13 +772,16 @@ const buildRoutedGeometry = (nodeIds: string[], routing: RoutingResult): RoutedP
  * @param routing - Routing results (points and legs between them)
  * @param initial - Previous segment data, carried forward for later time preservation
  * @param changesInfo - Info about recent node/waypoint changes that affect segment mapping
+ * @param curveSegmentDurations - Durations of each node-to-node segment with the speed limits of the rail
+ * curves, used instead of the ones calculated from the running speed
  * @returns Segment geometry, per-segment time/distance data, and dwell times, not rounded
  */
 const buildSegmentsAndGeometry = (
     path: Path,
     routing: RoutingResult,
     initial: SegmentData,
-    changesInfo: SegmentChangeInfo
+    changesInfo: SegmentChangeInfo,
+    curveSegmentDurations?: SegmentDuration[]
 ) => {
     const nodeIds = path.attributes.nodes;
     const { coordinates, nodeSegments, trailingSegment } = buildRoutedGeometry(nodeIds, routing);
@@ -787,7 +798,8 @@ const buildSegmentsAndGeometry = (
             distanceMeters: segment.distanceMeters,
             nodeId: nodeIds[segmentIndex],
             initial,
-            changesInfo
+            changesInfo,
+            curveSegmentDuration: curveSegmentDurations?.[segmentIndex]
         });
 
         segmentsData.push({
@@ -1007,15 +1019,21 @@ const remapAllServicePeriodSegmentData = (
  * @param path - The path object to update
  * @param routing - Routing results (matched points and legs between them)
  * @param changesInfo - Info about recent node/waypoint changes that affect segment mapping
+ * @param curveSegmentDurations - Durations of each node-to-node segment with the speed limits of the rail curves
  */
-const handleLegs = (path: Path, routing: RoutingResult, changesInfo: SegmentChangeInfo) => {
+const handleLegs = (
+    path: Path,
+    routing: RoutingResult,
+    changesInfo: SegmentChangeInfo,
+    curveSegmentDurations?: SegmentDuration[]
+) => {
     const initial: SegmentData = {
         segmentsData: path.attributes.data.segments || [],
         dwellTimeDurationsSeconds: path.attributes.data.dwellTimeSeconds || []
     };
     const initialPeriodData = path.attributes.data.segmentsByServiceAndPeriod;
 
-    const geometryResult = buildSegmentsAndGeometry(path, routing, initial, changesInfo);
+    const geometryResult = buildSegmentsAndGeometry(path, routing, initial, changesInfo, curveSegmentDurations);
 
     const realSegmentCount = geometryResult.noDwellTimeDurationsSeconds.length;
 
@@ -1103,6 +1121,23 @@ const getRoutingResult = (
 };
 
 /**
+ * Builds the coordinates of the routed path and splits them into segments, without calculating
+ * their travel times.
+ *
+ * @param path - The path object, whose data receives the routing errors
+ * @param points - The points by which the path passes, nodes and waypoints
+ * @param segmentResults - The map matching results
+ * @returns The path coordinates and segments
+ * @throws TrError if a point was not matched, after setting `routingFailed` and `geographyErrors`
+ * in the path data
+ */
+export const buildRoutedPathGeometry = (
+    path: any,
+    points: Geojson.FeatureCollection<Geojson.Point>,
+    segmentResults: MapMatchingResults[]
+): RoutedPathGeometry => buildRoutedGeometry(path.attributes.nodes, getRoutingResult(path, points, segmentResults));
+
+/**
  * Generate the path geography from the routing result data. The following
  * attributes and data in the path will be updated:
  *
@@ -1129,17 +1164,21 @@ const getRoutingResult = (
  * the various segments were calculated
  * @param segmentResults The geography results
  * @param changesInfo Info about recent node/waypoint changes that affect segment mapping
+ * @param curveSegmentDurations Durations of each node-to-node segment with the speed limits of the
+ * rail curves, in the order of the segments of {@link buildRoutedPathGeometry}. When set, they replace
+ * the durations calculated from the running speed.
  */
 export const generatePathGeographyFromRouting = (
     path: any,
     points: Geojson.FeatureCollection<Geojson.Point>,
     segmentResults: MapMatchingResults[],
-    changesInfo: SegmentChangeInfo = {}
+    changesInfo: SegmentChangeInfo = {},
+    curveSegmentDurations?: SegmentDuration[]
 ) => {
     const routing = getRoutingResult(path, points, segmentResults);
 
     try {
-        handleLegs(path, routing, changesInfo);
+        handleLegs(path, routing, changesInfo, curveSegmentDurations);
     } catch (error) {
         throw new TrError(
             'Error trying to generate a path geography:' + error,

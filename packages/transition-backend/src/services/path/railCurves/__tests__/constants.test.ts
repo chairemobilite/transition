@@ -4,7 +4,7 @@
  * This file is licensed under the MIT License.
  * License text available at https://opensource.org/licenses/MIT
  */
-import { calculateStraightThreshold } from '../constants';
+import { calculateMaxSpeedFromRadius, calculateStraightThreshold } from '../constants';
 
 describe('calculateStraightThreshold', () => {
     test.each([
@@ -18,5 +18,15 @@ describe('calculateStraightThreshold', () => {
         { mode: 'highSpeedRail' as const, speed: 500, expected: 10000 }
     ])('returns $expected m for $mode at $speed km/h', ({ mode, speed, expected }) => {
         expect(calculateStraightThreshold(speed, mode)).toBe(expected);
+    });
+});
+
+describe('calculateMaxSpeedFromRadius', () => {
+    test.each([
+        { mode: 'rail' as const, radius: 100, expected: 38 },
+        { mode: 'tram' as const, radius: 25, expected: 14.5 },
+        { mode: 'highSpeedRail' as const, radius: 10000, expected: 420 }
+    ])('returns $expected km/h for $mode at $radius m', ({ mode, radius, expected }) => {
+        expect(calculateMaxSpeedFromRadius(radius, mode)).toBeCloseTo(expected, 6);
     });
 });

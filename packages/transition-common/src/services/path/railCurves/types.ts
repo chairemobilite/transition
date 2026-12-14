@@ -5,7 +5,8 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 
-import type { Feature, Point } from 'geojson';
+import type { Feature, Point, Position } from 'geojson';
+import type { RailMode } from '../../line/types';
 
 /**
  * Classification of a path segment or vertex based on its curvature impact on speed:
@@ -45,4 +46,23 @@ export type CurveAnalysisResponse = {
      * for the turn, see `findCoarseVertices`
      */
     unreliableRadiusVertices: Feature<Point>[];
+};
+
+/**
+ * Request of the `transitPaths.curveSegmentDurations` socket route: the travel time of each segment
+ * between two consecutive stops of a rail path, with the speed limits of its curves.
+ */
+export type CurveSegmentDurationsRequest = {
+    /** Coordinates of the path, as [lon, lat] positions */
+    coordinates: Position[];
+    /** Index in `coordinates` of each stop, in increasing order. The segments are between consecutive stops. */
+    stopCoordinateIndices: number[];
+    /** Rail mode, selects the speed allowed by a curve radius */
+    mode: RailMode;
+    /** Running speed of the path, in km/h, the highest speed outside the curves */
+    runningSpeedKmH: number;
+    /** Acceleration of the vehicle, in m/s² */
+    accelerationMps2: number;
+    /** Deceleration of the vehicle, in m/s² */
+    decelerationMps2: number;
 };
