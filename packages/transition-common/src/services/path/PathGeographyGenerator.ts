@@ -71,6 +71,25 @@ type RoutingResult = {
     legs: (MapLeg | null)[];
 };
 
+/** Part of the routed path between two consecutive nodes, or after the last node, before its travel time is calculated. */
+type RoutedSegment = {
+    /** Index of the path coordinate where the segment starts */
+    coordinatesStartIndex: number;
+    /** Sum of the routed durations of the segment legs, in seconds */
+    routedDurationSeconds: number;
+    /** Sum of the routed distances of the segment legs, in meters */
+    distanceMeters: number;
+};
+
+/** Coordinates of the routed path, split into segments. */
+type RoutedPathGeometry = {
+    coordinates: Geojson.Position[];
+    /** One segment between each pair of consecutive nodes */
+    nodeSegments: RoutedSegment[];
+    /** Part of the path after the last node, when the routing ends at a waypoint. It has no travel time. */
+    trailingSegment?: RoutedSegment;
+};
+
 /** Input parameters for computing a single segment's duration, dwell time, and time ratio. */
 type ComputeSegmentDataParams = {
     path: Path;
@@ -678,10 +697,60 @@ const computeSegmentData = (params: ComputeSegmentDataParams): ComputeSegmentDat
 };
 
 /**
- * Builds the path's coordinate geometry and per-segment data from routing legs.
+ * Builds the path's coordinates from routing legs and splits them into segments.
  *
  * Iterates over routing legs (one per waypoint-to-waypoint sub-route) and aggregates them into
- * node-to-node segments. For each completed segment:
+ * node-to-node segments, with the sum of their routed durations and distances.
+ *
+ * @param nodeIds - IDs of the path nodes, in order
+ * @param routing - Routing results (points and legs between them)
+ * @returns The path coordinates, the node-to-node segments and the trailing segment after the
+ * last node, if any
+ */
+const buildRoutedGeometry = (nodeIds: string[], routing: RoutingResult): RoutedPathGeometry => {
+    const coordinates: Geojson.Position[] = [];
+    const nodeSegments: RoutedSegment[] = [];
+    let segment: RoutedSegment = { coordinatesStartIndex: 0, routedDurationSeconds: 0, distanceMeters: 0 };
+
+    for (let i = 0; i < routing.legs.length; i++) {
+        const leg = routing.legs[i];
+        const nextIsNode = routing.points[i + 1].properties?.isNode;
+        if (!leg) {
+            continue;
+        }
+
+        // A segment can have many coordinates; when we reach a node, mark the
+        // start of the next segment at the current end of coordinates.
+        if (routing.points[i].properties?.isNode && coordinates.length > 0) {
+            segment.coordinatesStartIndex = coordinates.length - 1;
+        }
+
+        appendLegCoordinates(leg, coordinates);
+
+        segment.routedDurationSeconds += leg.duration;
+        segment.distanceMeters += leg.distance;
+        const nextNodeIndex = nodeSegments.length + 1;
+        // Path cannot finish at a waypoint, so this last segment is not part of the total calculations.
+        if (i === routing.legs.length - 1 && !nodeIds[nextNodeIndex]) {
+            return { coordinates, nodeSegments, trailingSegment: segment };
+        }
+        // Next point is a waypoint, not a node — still accumulating the same segment.
+        if (!nextIsNode || !nodeIds[nextNodeIndex]) {
+            continue;
+        }
+
+        nodeSegments.push(segment);
+        segment = { coordinatesStartIndex: segment.coordinatesStartIndex, routedDurationSeconds: 0, distanceMeters: 0 };
+    }
+
+    return { coordinates, nodeSegments };
+};
+
+/**
+ * Builds the path's coordinate geometry and per-segment data from routing legs.
+ *
+ * Splits the routed coordinates into node-to-node segments (see {@link buildRoutedGeometry}). For each
+ * segment:
  * - Calculates duration and distance from the routing engine results.
  * - Determines dwell time at the arrival node (set to 0 if the segment is too short to justify it).
  *
@@ -703,81 +772,49 @@ const buildSegmentsAndGeometry = (
     initial: SegmentData,
     changesInfo: SegmentChangeInfo
 ) => {
-    const globalCoordinates: Geojson.Position[] = [];
-    let segmentCoordinatesStartIndex = 0;
-    const segments: number[] = [];
+    const nodeIds = path.attributes.nodes;
+    const { coordinates, nodeSegments, trailingSegment } = buildRoutedGeometry(nodeIds, routing);
+    const segments = nodeSegments.map((segment) => segment.coordinatesStartIndex);
     const segmentsData: TimeAndDistance[] = [];
     const noDwellTimeDurationsSeconds: number[] = [];
-    const nodeIds = path.attributes.nodes;
     const dwellTimeDurationsSeconds: number[] = [];
-    let nextNodeIndex = 1;
-    let routedDurationSeconds = 0;
-    let distanceMeters = 0;
 
-    for (let i = 0; i < routing.legs.length; i++) {
-        const leg = routing.legs[i];
-        const nextIsNode = routing.points[i + 1].properties?.isNode;
-        if (!leg) {
-            continue;
-        }
-
-        // A segment can have many coordinates; when we reach a node, mark the
-        // start of the next segment at the current end of globalCoordinates.
-        if (routing.points[i].properties?.isNode && globalCoordinates.length > 0) {
-            segmentCoordinatesStartIndex = globalCoordinates.length - 1;
-        }
-
-        appendLegCoordinates(leg, globalCoordinates);
-
-        routedDurationSeconds += leg.duration;
-        distanceMeters += leg.distance;
-        // Path cannot finish at a waypoint, so this last segment is not part of the total calculations.
-        if (i === routing.legs.length - 1 && !nodeIds[nextNodeIndex]) {
-            segments.push(segmentCoordinatesStartIndex);
-            segmentsData.push({
-                travelTimeSeconds: routedDurationSeconds,
-                distanceMeters: distanceMeters
-            });
-            break;
-        }
-        // Next point is a waypoint, not a node — still accumulating the same segment.
-        if (!nextIsNode || !nodeIds[nextNodeIndex]) {
-            continue;
-        }
-
-        const segmentLengthMeters = distanceMeters;
-        const segmentIndex = segments.length;
+    nodeSegments.forEach((segment, segmentIndex) => {
         const result = computeSegmentData({
             path,
             segmentIndex,
-            routedDurationSeconds,
-            distanceMeters: segmentLengthMeters,
-            nodeId: nodeIds[nextNodeIndex - 1],
+            routedDurationSeconds: segment.routedDurationSeconds,
+            distanceMeters: segment.distanceMeters,
+            nodeId: nodeIds[segmentIndex],
             initial,
             changesInfo
         });
 
-        segments.push(segmentCoordinatesStartIndex);
         segmentsData.push({
             travelTimeSeconds: result.duration.calculatedSegmentDurationSeconds,
-            distanceMeters: segmentLengthMeters
+            distanceMeters: segment.distanceMeters
         });
         noDwellTimeDurationsSeconds.push(result.duration.noDwellTimeDurationSeconds);
         dwellTimeDurationsSeconds.push(result.dwellTimeSeconds);
-        routedDurationSeconds = 0;
-        distanceMeters = 0;
-        nextNodeIndex++;
+    });
+
+    if (trailingSegment) {
+        segments.push(trailingSegment.coordinatesStartIndex);
+        segmentsData.push({
+            travelTimeSeconds: trailingSegment.routedDurationSeconds,
+            distanceMeters: trailingSegment.distanceMeters
+        });
     }
 
     // Add dwell time for the last (arrival) node — prefer the path's stored dwell for this
     // node if it was preserved, otherwise fall back to the node default.
-    const lastNodeIndex = nextNodeIndex - 1;
+    const lastNodeIndex = nodeSegments.length;
     const lastNodeId = nodeIds[lastNodeIndex];
     const preservedLastDwell = getPreservedNodeDwellTime(lastNodeIndex, initial.dwellTimeDurationsSeconds, changesInfo);
     dwellTimeDurationsSeconds.push(preservedLastDwell ?? getDwellTimeSecondsForNode(path, lastNodeId));
 
     return {
-        globalCoordinates,
+        globalCoordinates: coordinates,
         segments,
         segmentsData,
         noDwellTimeDurationsSeconds,
@@ -1011,39 +1048,20 @@ const handleLegs = (path: Path, routing: RoutingResult, changesInfo: SegmentChan
 };
 
 /**
- * Generate the path geography from the routing result data. The following
- * attributes and data in the path will be updated:
+ * Gets the routing leg between each pair of consecutive points from the map matching results.
  *
- * * The 'geography' attribute is a LineString passing by all coordinates in the
- *   result steps
- * * The 'segments' attributes contain an array of the index in the geography's
- *   LineString where each segment of the path starts.
- * * The path's data is updated with the computed path's geography:
- * ** segments: an array containing the travelTimeSeconds and distanceMeters of each segment.
- * ** dwellTimeSeconds
- * ** layoverTimeSeconds
- * ** travelTimeWithoutDwellTimesSeconds
- * ** totalDistanceMeters
- * ** totalDwellTimeSeconds
- * ** operatingTimeWithoutLayoverTimeSeconds
- * ** operatingTimeWithLayoverTimeSeconds
- * ** totalTravelTimeWithReturnBackSeconds
- * ** averageSpeedWithoutDwellTimesMetersPerSecond
- * ** operatingSpeedMetersPerSecond
- * ** operatingSpeedWithLayoverMetersPerSecond
- *
- * @param path The path object to update
- * @param points The points by which the generated path will pass and between
- * the various segments were calculated
- * @param segmentResults The geography results
- * @param changesInfo Info about recent node/waypoint changes that affect segment mapping
+ * @param path - The path object, whose data receives the routing errors
+ * @param points - The points by which the path passes, nodes and waypoints
+ * @param segmentResults - The map matching results
+ * @returns The points and the legs between them
+ * @throws TrError if a point was not matched, after setting `routingFailed` and `geographyErrors`
+ * in the path data
  */
-export const generatePathGeographyFromRouting = (
+const getRoutingResult = (
     path: any,
     points: Geojson.FeatureCollection<Geojson.Point>,
-    segmentResults: MapMatchingResults[],
-    changesInfo: SegmentChangeInfo = {}
-) => {
+    segmentResults: MapMatchingResults[]
+): RoutingResult => {
     const legResults: (MapLeg | null)[] = [];
     let currentPointIndex = 0;
     const errors: { index: number; error: string }[] = [];
@@ -1081,8 +1099,46 @@ export const generatePathGeographyFromRouting = (
         );
     }
 
+    return { points: points.features, legs: legResults };
+};
+
+/**
+ * Generate the path geography from the routing result data. The following
+ * attributes and data in the path will be updated:
+ *
+ * * The 'geography' attribute is a LineString passing by all coordinates in the
+ *   result steps
+ * * The 'segments' attributes contain an array of the index in the geography's
+ *   LineString where each segment of the path starts.
+ * * The path's data is updated with the computed path's geography:
+ * ** segments: an array containing the travelTimeSeconds and distanceMeters of each segment.
+ * ** dwellTimeSeconds
+ * ** layoverTimeSeconds
+ * ** travelTimeWithoutDwellTimesSeconds
+ * ** totalDistanceMeters
+ * ** totalDwellTimeSeconds
+ * ** operatingTimeWithoutLayoverTimeSeconds
+ * ** operatingTimeWithLayoverTimeSeconds
+ * ** totalTravelTimeWithReturnBackSeconds
+ * ** averageSpeedWithoutDwellTimesMetersPerSecond
+ * ** operatingSpeedMetersPerSecond
+ * ** operatingSpeedWithLayoverMetersPerSecond
+ *
+ * @param path The path object to update
+ * @param points The points by which the generated path will pass and between
+ * the various segments were calculated
+ * @param segmentResults The geography results
+ * @param changesInfo Info about recent node/waypoint changes that affect segment mapping
+ */
+export const generatePathGeographyFromRouting = (
+    path: any,
+    points: Geojson.FeatureCollection<Geojson.Point>,
+    segmentResults: MapMatchingResults[],
+    changesInfo: SegmentChangeInfo = {}
+) => {
+    const routing = getRoutingResult(path, points, segmentResults);
+
     try {
-        const routing: RoutingResult = { points: points.features, legs: legResults };
         handleLegs(path, routing, changesInfo);
     } catch (error) {
         throw new TrError(
