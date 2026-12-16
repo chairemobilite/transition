@@ -105,6 +105,8 @@ interface ScheduleDefaults {
     DEFAULT_SEATED_CAPACITY: number;
 }
 
+type PathTimingData = { pathTimingData: ReturnType<TransitPath['getPeriodSegmentDataForService']>; pathId: string };
+
 // Interface for generateTrips options
 export interface GenerateTripsOptions {
     startAtSecondsSinceMidnight: number;
@@ -114,8 +116,8 @@ export interface GenerateTripsOptions {
     outboundTotalTimeSeconds: number;
     inboundTotalTimeSeconds: number;
     units: TransitUnit[];
-    outboundPath: TransitPath;
-    inboundPath?: TransitPath;
+    outboundPathSegmentData: PathTimingData;
+    inboundPathSegmentData: PathTimingData;
     period?: any;
 }
 
@@ -137,8 +139,8 @@ export interface GenerateTripsWithIntervalsOptions {
     outboundTotalTimeSeconds: number;
     inboundTotalTimeSeconds: number;
     units: TransitUnit[];
-    outboundPath: TransitPath;
-    inboundPath?: TransitPath;
+    outboundPathSegmentData: PathTimingData;
+    inboundPathSegmentData: PathTimingData;
 }
 
 // Interface for initializeUnits
@@ -166,8 +168,8 @@ export interface ProcessDeparturesOptions {
     nextOutbound: number;
     nextInbound: number;
     units: TransitUnit[];
-    outboundPath: TransitPath;
-    inboundPath?: TransitPath;
+    outboundPathSegmentData: PathTimingData;
+    inboundPathSegmentData: PathTimingData;
     outboundTotalTimeSeconds: number;
     inboundTotalTimeSeconds: number;
     trips: any[];
@@ -181,7 +183,7 @@ export interface ProcessDepartureOptions {
     currentTime: number;
     totalTimeSeconds: number;
     units: TransitUnit[];
-    path: TransitPath;
+    pathTimingData: PathTimingData;
     trips: any[];
     direction: UnitDirection;
 }
@@ -190,9 +192,8 @@ export interface ProcessDepartureOptions {
 export interface GenerateTripOptions {
     tripStartAtSeconds: number;
     unit: TransitUnit;
-    path: TransitPath;
+    pathId: string;
     segments: any[];
-    nodes: string[];
     dwellTimes: number[];
     blockId?: string | null;
 }
@@ -214,13 +215,13 @@ abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy {
     // Shared methods for all strategies
     protected generateTrip(options: GenerateTripOptions) {
         try {
-            const { tripStartAtSeconds, unit, path, segments, nodes, dwellTimes, blockId = null } = options;
+            const { tripStartAtSeconds, unit, pathId, segments, dwellTimes, blockId = null } = options;
 
             const tripArrivalTimesSeconds: (number | null)[] = [];
             const tripDepartureTimesSeconds: (number | null)[] = [];
             const canBoards: boolean[] = [];
             const canUnboards: boolean[] = [];
-            const nodesCount = nodes.length;
+            const nodesCount = segments.length + 1;
             let tripTimeSoFar = tripStartAtSeconds;
 
             // The rest of the implementation remains unchanged..
@@ -249,7 +250,7 @@ abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy {
 
             const trip = {
                 id: uuidV4(),
-                path_id: path.get('id'),
+                path_id: pathId,
                 departure_time_seconds: tripStartAtSeconds,
                 arrival_time_seconds: Math.round(tripTimeSoFar),
                 node_arrival_times_seconds: tripArrivalTimesSeconds,
@@ -267,9 +268,7 @@ abstract class BaseScheduleStrategy implements ScheduleGenerationStrategy {
 
             return trip;
         } catch (error) {
-            throw `The path ${options.path.getId()} for line ${options.path.getLine()?.attributes.shortname} (${
-                options.path.attributes.line_id
-            }) is not valid. Please recalculate routing for this path, error : ${error}`;
+            throw `The path ${options.pathId} is not valid. Please recalculate routing for this path, error : ${error}`;
         }
     }
 
@@ -485,24 +484,23 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
     }
 
     protected processDeparture(options: ProcessDepartureOptions) {
-        const { currentTime, totalTimeSeconds, units, path, trips, direction } = options;
+        const { currentTime, totalTimeSeconds, units, pathTimingData, trips, direction } = options;
 
         const unitTransit = this.findBestUnit(currentTime, direction, units);
         if (unitTransit) {
-            const dwellTimesData = path.getData('dwellTimeSeconds');
+            const dwellTimesData = pathTimingData.pathTimingData.dwellTimeSeconds;
 
             const dwellTimes: number[] = Array.isArray(dwellTimesData)
                 ? dwellTimesData.map((time) => Number(time))
                 : new Array(Node.length).fill(0);
 
-            const segments = path.attributes.data.segments || [];
+            const segments = pathTimingData.pathTimingData.segments || [];
 
             const trip = this.generateTrip({
                 tripStartAtSeconds: currentTime,
                 unit: unitTransit,
-                path: path,
+                pathId: pathTimingData.pathId,
                 segments: segments,
-                nodes: path.attributes.nodes,
                 dwellTimes: dwellTimes
             });
 
@@ -556,11 +554,11 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
         return { outboundDepartures, inboundDepartures };
     }
     // Update all units availability based on current time
-    protected updateAllUnitsAvailability(units: TransitUnit[], currentTime: number, inboundPath?: TransitPath): void {
+    protected updateAllUnitsAvailability(units: TransitUnit[], currentTime: number, hasInboundPath: boolean): void {
         units.forEach((unit) => {
             // Handle "ghost trip" simulation when there's no inbound path
             if (
-                !inboundPath &&
+                !hasInboundPath &&
                 unit.currentLocation === UnitLocation.DESTINATION &&
                 currentTime >= unit.expectedArrivalTime
             ) {
@@ -582,7 +580,7 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
                 currentTime: options.currentTime,
                 totalTimeSeconds: options.outboundTotalTimeSeconds,
                 units: options.units,
-                path: options.outboundPath,
+                pathTimingData: options.outboundPathSegmentData,
                 trips: options.trips,
                 direction: UnitDirection.OUTBOUND
             });
@@ -590,13 +588,13 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
         }
 
         // Process inbound departure if scheduled for current time
-        if (options.currentTime === options.nextInbound && options.inboundPath) {
+        if (options.currentTime === options.nextInbound && options.inboundPathSegmentData !== undefined) {
             options.inboundDepartures.shift();
             const result = this.processDeparture({
                 currentTime: options.currentTime,
                 totalTimeSeconds: options.inboundTotalTimeSeconds,
                 units: options.units,
-                path: options.inboundPath,
+                pathTimingData: options.inboundPathSegmentData,
                 trips: options.trips,
                 direction: UnitDirection.INBOUND
             });
@@ -613,7 +611,7 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
         const usedUnitsIds = new Set<number>();
 
         // Check if we have a return trip
-        const hasInboundPath = !!options.inboundPath;
+        const hasInboundPath = !!options.inboundPathSegmentData;
 
         // Precise calculation of unit distribution
         let inboundUnits = 0;
@@ -688,7 +686,7 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
             const currentTime = Math.min(nextOutbound, nextInbound);
 
             // Update unit availability
-            this.updateAllUnitsAvailability(options.units, currentTime, options.inboundPath);
+            this.updateAllUnitsAvailability(options.units, currentTime, hasInboundPath);
 
             // Process any departures scheduled for the current time
             this.processDepartures({
@@ -696,8 +694,8 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
                 nextOutbound,
                 nextInbound,
                 units: options.units,
-                outboundPath: options.outboundPath,
-                inboundPath: options.inboundPath,
+                outboundPathSegmentData: options.outboundPathSegmentData,
+                inboundPathSegmentData: options.inboundPathSegmentData,
                 outboundTotalTimeSeconds: options.outboundTotalTimeSeconds,
                 inboundTotalTimeSeconds: options.inboundTotalTimeSeconds,
                 trips,
@@ -723,19 +721,19 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
         outboundTotalTimeSeconds: number;
         inboundTotalTimeSeconds: number;
         units: TransitUnit[];
-        outboundPath: TransitPath;
-        inboundPath?: TransitPath;
+        outboundPathSegmentData: PathTimingData;
+        inboundPathSegmentData?: PathTimingData;
     }) {
         const trips: any[] = [];
         const unitsCount = options.units.length;
 
         // Path and time segment extraction
-        const outboundSegments = options.outboundPath.attributes.data.segments;
-        const outboundNodes = options.outboundPath.attributes.nodes;
-        const outboundDwellTimes = options.outboundPath.getData('dwellTimeSeconds');
+        const outboundSegments = options.outboundPathSegmentData.pathTimingData.segments;
+        const outboundDwellTimes = options.outboundPathSegmentData.pathTimingData.dwellTimeSeconds;
 
-        const inboundSegments = options.inboundPath ? options.inboundPath.attributes.data.segments : undefined;
-        const inboundNodes = options.inboundPath ? options.inboundPath.attributes.nodes : undefined;
+        const inboundSegments = options.inboundPathSegmentData
+            ? options.inboundPathSegmentData.pathTimingData.segments
+            : undefined;
         const cycleTimeSeconds = options.outboundTotalTimeSeconds + options.inboundTotalTimeSeconds;
 
         // Initialize units with staggered start times
@@ -766,21 +764,22 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
                         this.generateTrip({
                             tripStartAtSeconds: timeSoFar,
                             unit: unit,
-                            path: options.outboundPath,
+                            pathId: options.outboundPathSegmentData.pathId,
                             segments: outboundSegments || [],
-                            nodes: outboundNodes,
                             dwellTimes: Array.isArray(outboundDwellTimes) ? outboundDwellTimes : []
                         })
                     );
-                } else if (options.inboundPath && unit.timeInCycle === options.outboundTotalTimeSeconds) {
+                } else if (
+                    options.inboundPathSegmentData !== undefined &&
+                    unit.timeInCycle === options.outboundTotalTimeSeconds
+                ) {
                     // Inbound trip generation
                     trips.push(
                         this.generateTrip({
                             tripStartAtSeconds: timeSoFar,
                             unit: unit,
-                            path: options.inboundPath,
+                            pathId: options.inboundPathSegmentData.pathId,
                             segments: inboundSegments || [],
-                            nodes: inboundNodes as string[],
                             dwellTimes: Array.isArray(outboundDwellTimes) ? outboundDwellTimes : []
                         })
                     );
@@ -813,8 +812,8 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
                 outboundTotalTimeSeconds,
                 inboundTotalTimeSeconds,
                 units,
-                outboundPath,
-                inboundPath
+                outboundPathSegmentData,
+                inboundPathSegmentData
             } = options;
 
             // Fallback to fixed units strategy
@@ -825,8 +824,8 @@ class AsymmetricScheduleStrategy extends BaseScheduleStrategy {
                 outboundTotalTimeSeconds,
                 inboundTotalTimeSeconds,
                 units,
-                outboundPath,
-                inboundPath
+                outboundPathSegmentData,
+                inboundPathSegmentData
             });
         }
     }
@@ -895,17 +894,17 @@ class SymmetricScheduleStrategy extends BaseScheduleStrategy {
             outboundTotalTimeSeconds,
             inboundTotalTimeSeconds,
             units,
-            outboundPath,
-            inboundPath
+            outboundPathSegmentData,
+            inboundPathSegmentData
         } = options;
 
-        const outboundSegments = outboundPath.attributes.data.segments;
-        const outboundNodes = outboundPath.attributes.nodes;
-        const outboundDwellTimes = outboundPath.getData('dwellTimeSeconds');
+        const outboundSegments = outboundPathSegmentData.pathTimingData.segments;
+        const outboundDwellTimes = outboundPathSegmentData.pathTimingData.dwellTimeSeconds;
 
-        const inboundSegments = inboundPath ? inboundPath.attributes.data.segments : undefined;
-        const inboundNodes = inboundPath ? inboundPath.attributes.nodes : undefined;
-        const inboundDwellTimes = inboundPath ? inboundPath.attributes.data.dwellTimeSeconds : undefined;
+        const inboundSegments = inboundPathSegmentData ? inboundPathSegmentData.pathTimingData.segments : undefined;
+        const inboundDwellTimes = inboundPathSegmentData
+            ? inboundPathSegmentData.pathTimingData.dwellTimeSeconds
+            : undefined;
 
         const trips: any[] = [];
         const unitsCount = units.length;
@@ -935,21 +934,19 @@ class SymmetricScheduleStrategy extends BaseScheduleStrategy {
                         this.generateTrip({
                             tripStartAtSeconds: timeSoFar,
                             unit: unit,
-                            path: outboundPath,
+                            pathId: outboundPathSegmentData.pathId,
                             segments: outboundSegments || [],
-                            nodes: outboundNodes,
                             dwellTimes: Array.isArray(outboundDwellTimes) ? outboundDwellTimes : []
                         })
                     );
-                } else if (inboundPath && unit.timeInCycle === outboundTotalTimeSeconds) {
+                } else if (inboundPathSegmentData !== undefined && unit.timeInCycle === outboundTotalTimeSeconds) {
                     // FIXME The number of units is not necessarily a rounded number, so there may be more frequent return trips at the beginning of the period until it stabilizes
                     trips.push(
                         this.generateTrip({
                             tripStartAtSeconds: timeSoFar,
                             unit: unit,
-                            path: inboundPath,
+                            pathId: inboundPathSegmentData.pathId,
                             segments: inboundSegments || [],
-                            nodes: inboundNodes as string[],
                             dwellTimes: Array.isArray(inboundDwellTimes) ? inboundDwellTimes : []
                         })
                     );
@@ -1212,12 +1209,19 @@ class Schedule extends ObjectWithHistory<ScheduleAttributes> implements Saveable
 
         // get outbound/inbound paths info to calculate number of units required or minimum interval and travel times:
 
-        // calculate durations (ceil to whole seconds: timeInCycle advances by 1 each simulated second)
-        const outboundTotalTimeSeconds = ceilToPositiveInteger(
-            outboundPath.attributes.data.operatingTimeWithLayoverTimeSeconds || 0
+        const outboundPathSegmentData = outboundPath.getPeriodSegmentDataForService(
+            this.attributes.service_id,
+            periodShortname
         );
-        const inboundTotalTimeSeconds = inboundPath
-            ? ceilToPositiveInteger(inboundPath.attributes.data.operatingTimeWithLayoverTimeSeconds || 0)
+        const inboundPathSegmentData = inboundPath
+            ? inboundPath.getPeriodSegmentDataForService(this.attributes.service_id, periodShortname)
+            : undefined;
+
+        // calculate durations (ceil to whole seconds: timeInCycle advances by 1 each simulated second)
+
+        const outboundTotalTimeSeconds = outboundPathSegmentData.operatingTimeWithLayoverTimeSeconds;
+        const inboundTotalTimeSeconds = inboundPathSegmentData
+            ? inboundPathSegmentData.operatingTimeWithLayoverTimeSeconds
             : 0;
 
         // Create the generation strategy
@@ -1242,8 +1246,10 @@ class Schedule extends ObjectWithHistory<ScheduleAttributes> implements Saveable
             outboundTotalTimeSeconds,
             inboundTotalTimeSeconds,
             units,
-            outboundPath,
-            inboundPath,
+            outboundPathSegmentData: { pathTimingData: outboundPathSegmentData, pathId: outboundPathId },
+            inboundPathSegmentData: inboundPathSegmentData
+                ? { pathTimingData: inboundPathSegmentData, pathId: inboundPathId }
+                : undefined,
             period
         } as GenerateTripsOptions);
 

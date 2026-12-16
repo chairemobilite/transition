@@ -12,7 +12,7 @@ import * as Status from 'chaire-lib-common/lib/utils/Status';
 import EventManagerMock from 'chaire-lib-common/lib/test/services/events/EventManagerMock';
 import Schedule, * as ScheduleTypes from '../Schedule';
 import { getScheduleAttributes } from './ScheduleData';
-import { getPathObject } from '../../path/__tests__/PathData';
+import { addTimeVariantFor, getPathObject } from '../../path/__tests__/PathData';
 import CollectionManager from 'chaire-lib-common/lib/utils/objects/CollectionManager';
 import LineCollection from '../../line/LineCollection';
 import PathCollection from '../../path/PathCollection';
@@ -562,7 +562,7 @@ describe('schedule generation for period', () => {
                     scheduleAttributes.periods[0].interval_seconds = 20 * 60;
                     delete scheduleAttributes.periods[0].number_of_units;
                 },
-                outboundPath: outboundPathWithTravelTimeMultiplier5,
+                outboundPathData: outboundPathWithTravelTimeMultiplier5.attributes.data,
                 expectedOutboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
                 // Offset inbound departure by the time of the first departure
                 // FIXME This would be a test case for issue https://github.com/chairemobilite/transition/issues/854. The expected departure times would be half the interval for the first departure, then the interval, but it is currently not the case
@@ -579,7 +579,7 @@ describe('schedule generation for period', () => {
                     scheduleAttributes.periods[0].interval_seconds = 20 * 60;
                     delete scheduleAttributes.periods[0].number_of_units;
                 },
-                inboundPath: inboundPathWithTravelTimeMultiplier5,
+                inboundPathData: inboundPathWithTravelTimeMultiplier5.attributes.data,
                 expectedOutboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
                 // Offset inbound departure by the time of the first departure
                 expectedInboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => inboundFirstDeparture + minuteOffset * 60),
@@ -596,6 +596,41 @@ describe('schedule generation for period', () => {
                 expectedInboundTripStart: [],
                 // Divide the one-way operating time by the time between outbound departure trip to get the unit count
                 expectedUnitCount: path.attributes.data.operatingTimeWithLayoverTimeSeconds! / (30 * 60)
+            }, {
+                description: 'frequency-based, with time variants',
+                setup: (scheduleAttributes: ScheduleTypes.ScheduleAttributes) => {
+                    // Create a new service for this schedule
+                    const newServiceId = uuidV4();
+                    scheduleAttributes.service_id = newServiceId;
+                    // Add a time variant to `path` and `returnPath`, equivalent to the travel time multiplier 5
+                    addTimeVariantFor(path, {
+                        serviceId: newServiceId,
+                        periodData: [{
+                            periodShortname: scheduleAttributes.periods[0].period_shortname!,
+                            travelTimeMultiplier: 5
+                        }]
+                    });
+                    addTimeVariantFor(returnPath, {
+                        serviceId: newServiceId,
+                        periodData: [{
+                            periodShortname: scheduleAttributes.periods[0].period_shortname!,
+                            travelTimeMultiplier: 5
+                        }]
+                    });
+                    scheduleAttributes.periods[0].interval_seconds = 30 * 60;
+                    delete scheduleAttributes.periods[0].number_of_units;
+                },
+                // The time variant is equivalent to outboundPathWithTravelTimeMultiplier5
+                outboundPathData: outboundPathWithTravelTimeMultiplier5.attributes.data,
+                inboundPathData: inboundPathWithTravelTimeMultiplier5.attributes.data,
+                expectedOutboundTripStart: [0, 30, 60, 90].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
+                // Offset inbound departure by the time of the first departure
+                // FIXME This would be a test case for issue https://github.com/chairemobilite/transition/issues/854. The expected departure times would be half the interval for the first departure, then the interval, but it is currently not the case
+                // FIXME Expected values: [0, 30, 60, 90].map((minuteOffset) => 10 * 60 * 60 + 15 * 60 + minuteOffset * 60)
+                // FIXME These values are the current values, with the bug
+                expectedInboundTripStart: [36000, 37740, 39540, 41340, 43140],
+                // Divide the cycle time by the time between outbound departure trip to get the unit count
+                expectedUnitCount: (outboundPathWithTravelTimeMultiplier5.attributes.data.operatingTimeWithLayoverTimeSeconds! * 2) / (30 * 60)
             }, {
                 description: 'both interval and units set, use interval',
                 setup: (scheduleAttributes: ScheduleTypes.ScheduleAttributes) => {
@@ -658,7 +693,7 @@ describe('schedule generation for period', () => {
                 // Divide the cycle time by the number of units, rounding at latest minute for
                 expectedInterval: path.attributes.data.operatingTimeWithLayoverTimeSeconds! / 2
             }
-        ])('$description', ({ setup, expectedOutboundTripStart, expectedInboundTripStart, expectedUnitCount, expectedInterval, inboundPath = returnPath, outboundPath = path }) => {
+        ])('$description', ({ setup, expectedOutboundTripStart, expectedInboundTripStart, expectedUnitCount, expectedInterval, inboundPathData = returnPath.attributes.data, outboundPathData = path.attributes.data }) => {
             const testAttributes = _cloneDeep(scheduleAttributesForGeneration);
             // Change the test attributes to match desired test case
             setup(testAttributes);
@@ -670,7 +705,7 @@ describe('schedule generation for period', () => {
 
             // Validate outbound trips departures and data
             const outboundTrips = trips.filter((trip) => trip.path_id === testAttributes.periods[0].outbound_path_id);
-            const { arrivalOffsets: outboundArrivalOffsets, departureOffsets: outboundDepartureOffsets } = calculateArrivalDepartureTimes(outboundPath.attributes.data as PeriodSegmentData);
+            const { arrivalOffsets: outboundArrivalOffsets, departureOffsets: outboundDepartureOffsets } = calculateArrivalDepartureTimes(outboundPathData as PeriodSegmentData);
             expect(outboundTrips.map((trip) => trip.departure_time_seconds)).toEqual(expectedOutboundTripStart);
             for (let i = 0; i < outboundTrips.length; i++) {
                 const currentTrip = outboundTrips[i];
@@ -683,7 +718,7 @@ describe('schedule generation for period', () => {
             // Validate inbound trips departures and data
             const inboundTrips = trips.filter((trip) => trip.path_id === testAttributes.periods[0].inbound_path_id);
             expect(inboundTrips.map((trip) => trip.departure_time_seconds)).toEqual(expectedInboundTripStart);
-            const { arrivalOffsets: inboundArrivalOffsets, departureOffsets: inboundDepartureOffsets } = calculateArrivalDepartureTimes(inboundPath.attributes.data as PeriodSegmentData);
+            const { arrivalOffsets: inboundArrivalOffsets, departureOffsets: inboundDepartureOffsets } = calculateArrivalDepartureTimes(inboundPathData as PeriodSegmentData);
             for (let i = 0; i < inboundTrips.length; i++) {
                 const currentTrip = inboundTrips[i];
                 const expectedTripStartTimeSeconds = expectedInboundTripStart[i];
@@ -740,7 +775,7 @@ describe('schedule generation for period', () => {
                     scheduleAttributes.periods[0].inbound_interval_seconds = 15 * 60;
                     delete scheduleAttributes.periods[0].number_of_units;
                 },
-                outboundPath: outboundPathWithTravelTimeMultiplier5,
+                outboundPathData: outboundPathWithTravelTimeMultiplier5.attributes.data,
                 expectedOutboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
                 // Inbound departure time are not offset by the cycle for this strategy
                 expectedInboundTripStart: [0, 15, 30, 45, 60, 75, 90, 105].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
@@ -755,12 +790,45 @@ describe('schedule generation for period', () => {
                     scheduleAttributes.periods[0].inbound_interval_seconds = 15 * 60;
                     delete scheduleAttributes.periods[0].number_of_units;
                 },
-                inboundPath: inboundPathWithTravelTimeMultiplier5,
+                inboundPathData: inboundPathWithTravelTimeMultiplier5.attributes.data,
                 expectedOutboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
                 // Offset inbound departure by the time of the first departure
                 expectedInboundTripStart: [0, 15, 30, 45, 60, 75, 90, 105].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
                 // Divide the cycle time by the time between outbound departure trip to get the unit count
                 expectedUnitCount: (path.attributes.data.operatingTimeWithLayoverTimeSeconds! + inboundPathWithTravelTimeMultiplier5.attributes.data.operatingTimeWithLayoverTimeSeconds!) / (20 * 60)
+            }, {
+                description: 'frequency-based, with time variants',
+                setup: (scheduleAttributes: ScheduleTypes.ScheduleAttributes) => {
+                    // Create a new service for this schedule
+                    const newServiceId = uuidV4();
+                    scheduleAttributes.service_id = newServiceId;
+                    // Add a time variant to `path` and `returnPath`, equivalent to the travel time multiplier 5
+                    addTimeVariantFor(path, {
+                        serviceId: newServiceId,
+                        periodData: [{
+                            periodShortname: scheduleAttributes.periods[0].period_shortname!,
+                            travelTimeMultiplier: 5
+                        }]
+                    });
+                    addTimeVariantFor(returnPath, {
+                        serviceId: newServiceId,
+                        periodData: [{
+                            periodShortname: scheduleAttributes.periods[0].period_shortname!,
+                            travelTimeMultiplier: 5
+                        }]
+                    });
+                    scheduleAttributes.periods[0].interval_seconds = 20 * 60;
+                    scheduleAttributes.periods[0].inbound_interval_seconds = 15 * 60;
+                    delete scheduleAttributes.periods[0].number_of_units;
+                },
+                // The time variant is equivalent to outboundPathWithTravelTimeMultiplier5
+                outboundPathData: outboundPathWithTravelTimeMultiplier5.attributes.data,
+                inboundPathData: inboundPathWithTravelTimeMultiplier5.attributes.data,
+                expectedOutboundTripStart: [0, 20, 40, 60, 80, 100].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
+                // Inbound departure time are not offset by the cycle for this strategy
+                expectedInboundTripStart: [0, 15, 30, 45, 60, 75, 90, 105].map((minuteOffset) => 10 * 60 * 60 + minuteOffset * 60),
+                // Divide the cycle time by the total cycle time to get the unit count
+                expectedUnitCount: (outboundPathWithTravelTimeMultiplier5.attributes.data.operatingTimeWithLayoverTimeSeconds! + inboundPathWithTravelTimeMultiplier5.attributes.data.operatingTimeWithLayoverTimeSeconds!) / (20 * 60)
             }, {
                 description: 'unit-based, both directions',
                 setup: (scheduleAttributes: ScheduleTypes.ScheduleAttributes) => {
@@ -812,7 +880,7 @@ describe('schedule generation for period', () => {
                 // Divide the cycle time by the number of units, rounding at latest minute for
                 expectedInterval: path.attributes.data.operatingTimeWithLayoverTimeSeconds! / 2
             }
-        ])('$description', ({ setup, expectedOutboundTripStart, expectedInboundTripStart, expectedInterval, outboundPath = path, inboundPath = returnPath }) => {
+        ])('$description', ({ setup, expectedOutboundTripStart, expectedInboundTripStart, expectedInterval, outboundPathData = path.attributes.data, inboundPathData = returnPath.attributes.data }) => {
             const testAttributes = _cloneDeep(scheduleAttributesForGeneration);
             // Change the test attributes to match desired test case
             setup(testAttributes);
@@ -824,7 +892,7 @@ describe('schedule generation for period', () => {
 
             // Validate outbound trips departures and data
             const outboundTrips = trips.filter((trip) => trip.path_id === testAttributes.periods[0].outbound_path_id);
-            const { arrivalOffsets: outboundArrivalOffsets, departureOffsets: outboundDepartureOffsets } = calculateArrivalDepartureTimes(outboundPath.attributes.data as PeriodSegmentData);
+            const { arrivalOffsets: outboundArrivalOffsets, departureOffsets: outboundDepartureOffsets } = calculateArrivalDepartureTimes(outboundPathData as PeriodSegmentData);
             expect(outboundTrips.map((trip) => trip.departure_time_seconds)).toEqual(expectedOutboundTripStart);
             for (let i = 0; i < outboundTrips.length; i++) {
                 const currentTrip = outboundTrips[i];
@@ -837,7 +905,7 @@ describe('schedule generation for period', () => {
             // Validate inbound trips departures and data
             const inboundTrips = trips.filter((trip) => trip.path_id === testAttributes.periods[0].inbound_path_id);
             expect(inboundTrips.map((trip) => trip.departure_time_seconds)).toEqual(expectedInboundTripStart);
-            const { arrivalOffsets: inboundArrivalOffsets, departureOffsets: inboundDepartureOffsets } = calculateArrivalDepartureTimes(inboundPath.attributes.data as PeriodSegmentData);
+            const { arrivalOffsets: inboundArrivalOffsets, departureOffsets: inboundDepartureOffsets } = calculateArrivalDepartureTimes(inboundPathData as PeriodSegmentData);
             for (let i = 0; i < inboundTrips.length; i++) {
                 const currentTrip = inboundTrips[i];
                 const expectedTripStartTimeSeconds = expectedInboundTripStart[i];
