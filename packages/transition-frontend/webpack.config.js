@@ -217,11 +217,6 @@ module.exports = (env) => {
             },
             fallback: { path: false }
         },
-        devtool: isProduction ? 'cheap-source-map' : 'eval-source-map',
-        devServer: {
-            contentBase: publicDirectory,
-            historyApiFallback: true,
-            publicPath: '/dist/' + config.projectShortname
-        }
+        devtool: isProduction ? 'cheap-source-map' : 'eval-source-map'
     };
 };
