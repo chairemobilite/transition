@@ -71,6 +71,10 @@ export type PeriodSegmentData = {
     operatingSpeedMetersPerSecond: number;
 };
 
+// FIXME This type includes the fields of PeriodSegmentData, but as
+// nullable/undefinable for the default case. Ongoing refactoring will change
+// how the segments are handled and stored, but for now, we can assume that the
+// main data includes all those fields.
 export type PathAttributesData = {
     // ***** Fields defined by the user, used in calculation
     routingEngine?: 'manual' | 'engine' | 'engineCustom';
@@ -1458,6 +1462,68 @@ export class Path extends MapObject<GeoJSON.LineString, PathAttributes> implemen
         }
 
         return distancesTraveledMeters;
+    }
+
+    /**
+     * Get the period segment data for a given service and period. If there is
+     * no specific data for that service/period, use the default ones
+     *
+     * FIXME This centralizes getting a path's timing for now so schedules can
+     * be generated with actual timings for a service. But ongoing refactoring
+     * will change how segments are defined, terminology may change too and it
+     * will be by time path variant instead of service.
+     */
+    getPeriodSegmentDataForService(
+        serviceId: string,
+        periodShortname: string
+    ): PeriodSegmentData & { operatingTimeWithLayoverTimeSeconds: number } {
+        // FIXME operating time with layover is not part of the PeriodSegmentData,
+        // but is required for schedule calculation. We return the sum of the
+        // without layover and layover time. Determine if this time can change per
+        // variant or not, now we just add it to the period data
+        const layoverTimeSeconds = this.attributes.data.layoverTimeSeconds || 0;
+        const segmentsForService = this.attributes.data.segmentsByServiceAndPeriod?.[serviceId];
+        if (segmentsForService !== undefined && segmentsForService[periodShortname]) {
+            // If period and service data exist, return it.
+            const segmentPeriodData = segmentsForService[periodShortname];
+            return {
+                ...segmentPeriodData,
+                operatingTimeWithLayoverTimeSeconds: ceilToPositiveInteger(
+                    segmentPeriodData.operatingTimeWithoutLayoverTimeSeconds + layoverTimeSeconds
+                )
+            };
+        }
+        // Otherwise, return the default data unless not available
+        // FIXME If the path has data for the service, but not the period, return default for now. With variants, we'll have period timing data instead of shortname so we'll be able to get the right data, but now, take the default.
+        const {
+            segments,
+            dwellTimeSeconds,
+            travelTimeWithoutDwellTimesSeconds,
+            operatingTimeWithoutLayoverTimeSeconds,
+            averageSpeedWithoutDwellTimesMetersPerSecond,
+            operatingSpeedMetersPerSecond,
+            operatingTimeWithLayoverTimeSeconds
+        } = this.attributes.data;
+        if (
+            !_isBlank(segments) &&
+            !_isBlank(dwellTimeSeconds) &&
+            !_isBlank(travelTimeWithoutDwellTimesSeconds) &&
+            !_isBlank(operatingTimeWithoutLayoverTimeSeconds) &&
+            !_isBlank(averageSpeedWithoutDwellTimesMetersPerSecond) &&
+            !_isBlank(operatingSpeedMetersPerSecond) &&
+            !_isBlank(operatingTimeWithLayoverTimeSeconds)
+        ) {
+            return {
+                segments: segments!,
+                dwellTimeSeconds: dwellTimeSeconds!,
+                travelTimeWithoutDwellTimesSeconds: travelTimeWithoutDwellTimesSeconds!,
+                operatingTimeWithoutLayoverTimeSeconds: operatingTimeWithoutLayoverTimeSeconds!,
+                averageSpeedWithoutDwellTimesMetersPerSecond: averageSpeedWithoutDwellTimesMetersPerSecond!,
+                operatingSpeedMetersPerSecond: operatingSpeedMetersPerSecond!,
+                operatingTimeWithLayoverTimeSeconds: ceilToPositiveInteger(operatingTimeWithLayoverTimeSeconds!)
+            };
+        }
+        throw new Error(`Insufficient data for period segment for path ${this._attributes.name}`);
     }
 
     static fromGeojson(geojsonFeature, isNew = false, collectionManager) {
