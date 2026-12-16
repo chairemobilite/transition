@@ -394,8 +394,24 @@ routeResultNoRoutingReason:
       example: 'cannot calculate transit route with trRouting because of an error on server: MISSING_DATA_AGENCIES'
     code:
       type: string
-      enum: [ErrorCodes]
-      example: 'TRROUTING_MISSING_DATA'
+      description: |
+        Code of the routing error:
+        - `NO_ROUTING_FOUND`: generic reason, when not possible to specify more
+        - `NO_ACCESS_AT_ORIGIN`: no accessible node at origin
+        - `NO_ACCESS_AT_DESTINATION`: no accessible node at destination
+        - `NO_ACCESS_AT_ORIGIN_AND_DESTINATION`: no accessible node at both origin and destination
+        - `NO_SERVICE_FROM_ORIGIN`: there is no service from origin with the query parameters
+        - `NO_SERVICE_TO_DESTINATION`: there is no service to destination with the query parameters
+        - `INTERNAL_ERROR`: problem on the server side
+      enum:
+        - 'NO_ROUTING_FOUND'
+        - 'NO_ACCESS_AT_ORIGIN'
+        - 'NO_ACCESS_AT_DESTINATION'
+        - 'NO_ACCESS_AT_ORIGIN_AND_DESTINATION'
+        - 'NO_SERVICE_FROM_ORIGIN'
+        - 'NO_SERVICE_TO_DESTINATION'
+        - 'INTERNAL_ERROR'
+      example: 'INTERNAL_ERROR'
 
 singleRouteResponse:
   type: object
