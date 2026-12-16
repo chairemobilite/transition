@@ -13,8 +13,16 @@ import routingServiceManager from 'chaire-lib-common/lib/services/routing/Routin
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { MapMatchingResults, RoutingService } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import type { RoutingMode } from 'chaire-lib-common/lib/config/routingModes';
-import { generatePathGeographyFromRouting } from './PathGeographyGenerator';
-import type { SegmentChangeInfo } from './PathTypes';
+import * as Status from 'chaire-lib-common/lib/utils/Status';
+import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
+import {
+    buildRoutedPathGeometry,
+    generatePathGeographyFromRouting,
+    hasRoutedSegmentDurations
+} from './PathGeographyGenerator';
+import type { SegmentChangeInfo, SegmentDuration } from './PathTypes';
+import type { CurveSegmentDurationsRequest } from './railCurves/types';
+import { isRailMode } from '../line/types';
 import { kphToMps } from 'chaire-lib-common/lib/utils/PhysicsUtils';
 import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 
@@ -338,6 +346,53 @@ const dropWaypointsWhenDisallowed = (path: {
     path.attributes.data.waypointTypes = Array.from({ length: nodeCount }, () => []);
 };
 
+/**
+ * Request from the server the travel time of each segment of a rail path, with the speed limits of
+ * its curves, when the path applies them (see `applyRailCurveSpeedLimits`).
+ *
+ * @param path Path whose geography is being generated
+ * @param points The points by which the path passes, nodes and waypoints
+ * @param segmentResults The map matching results
+ * @returns The duration of each node-to-node segment, or `undefined` when the path does not apply
+ * the curve speed limits
+ * @throws The error of the server, or a TrError if the routing did not match a point
+ */
+const getCurveSegmentDurations = async (
+    path: any,
+    points: FeatureCollection<Point>,
+    segmentResults: MapMatchingResults[]
+): Promise<SegmentDuration[] | undefined> => {
+    if (path.getData('applyRailCurveSpeedLimits') !== true) {
+        return undefined;
+    }
+    const mode = path.getMode();
+    if (!isRailMode(mode) || hasRoutedSegmentDurations(path)) {
+        return undefined;
+    }
+    const { coordinates, nodeSegments, trailingSegment } = buildRoutedPathGeometry(path, points, segmentResults);
+    // A path with a single node and waypoints has a geometry, but no segment to time
+    if (nodeSegments.length === 0) {
+        return undefined;
+    }
+    // The last node is where the trailing segment starts, or the end of the path
+    const lastNodeCoordinateIndex = trailingSegment?.coordinatesStartIndex ?? coordinates.length - 1;
+    const request: CurveSegmentDurationsRequest = {
+        coordinates: coordinates.slice(0, lastNodeCoordinateIndex + 1),
+        stopCoordinateIndices: [
+            ...nodeSegments.map((segment) => segment.coordinatesStartIndex),
+            lastNodeCoordinateIndex
+        ],
+        mode,
+        runningSpeedKmH: path.getData('defaultRunningSpeedKmH'),
+        accelerationMps2: path.getData('defaultAcceleration'),
+        decelerationMps2: path.getData('defaultDeceleration')
+    };
+    const status = await new Promise<Status.Status<SegmentDuration[]>>((resolve) =>
+        serviceLocator.socketEventManager.emit('transitPaths.curveSegmentDurations', request, resolve)
+    );
+    return Status.unwrap(status);
+};
+
 const updateGeography = async (path: any, changesInfo?: SegmentChangeInfo): Promise<{ path: any }> => {
     // TODO: Make the geography errors part of the path, when refactoring the class
     delete path.attributes.data.geographyErrors;
@@ -369,7 +424,8 @@ const updateGeography = async (path: any, changesInfo?: SegmentChangeInfo): Prom
     }
 
     try {
-        generatePathGeographyFromRouting(path, points, segmentResults, changesInfo);
+        const curveSegmentDurations = await getCurveSegmentDurations(path, points, segmentResults);
+        generatePathGeographyFromRouting(path, points, segmentResults, changesInfo, curveSegmentDurations);
         dropWaypointsWhenDisallowed(path);
         path.validate();
         path.refreshStats();

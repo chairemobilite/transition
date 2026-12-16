@@ -10,8 +10,10 @@ import type { Position } from 'geojson';
 
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import type { CurveAnalysisResponse } from 'transition-common/lib/services/path/railCurves/types';
+import type { SegmentDuration } from 'transition-common/lib/services/path/PathTypes';
 import transitRoutes from '../transitPaths.socketRoutes';
 import transitPathQueries from '../../models/db/transitPaths.db.queries';
+import { calculateCurveSegmentDurations } from '../../services/path/railCurves/segmentDurations';
 
 const socketStub = new EventEmitter();
 transitRoutes(socketStub);
@@ -198,6 +200,49 @@ describe('transitPaths.curveAnalysis', () => {
         { label: 'string', runningSpeedKmH: '80' }
     ])('rejects a $label running speed', async ({ runningSpeedKmH }) => {
         const status = await emitCurveAnalysis({ mode: 'tram', runningSpeedKmH, geography: lineString(smoothArc) });
+        expect(Status.isStatusError(status)).toBe(true);
+    });
+});
+
+describe('transitPaths.curveSegmentDurations', () => {
+    const validRequest = {
+        coordinates: smoothArc,
+        stopCoordinateIndices: [0, 10, smoothArc.length - 1],
+        mode: 'rail',
+        runningSpeedKmH: 90,
+        accelerationMps2: 1,
+        decelerationMps2: 1
+    };
+    const emitCurveSegmentDurations = (params: unknown): Promise<Status.Status<SegmentDuration[]>> =>
+        new Promise((resolve) => socketStub.emit('transitPaths.curveSegmentDurations', params, resolve));
+
+    test('returns the duration of each segment between stops', async () => {
+        const status = await emitCurveSegmentDurations(validRequest);
+        expect(status).toEqual(Status.createOk(calculateCurveSegmentDurations(validRequest as any)));
+        expect(Status.unwrap(status).length).toEqual(2);
+    });
+
+    test.each([
+        { description: 'a null payload', params: null },
+        { description: 'an undefined payload', params: undefined },
+        { description: 'a bus mode', params: { ...validRequest, mode: 'bus' } },
+        { description: 'a missing mode', params: { ...validRequest, mode: undefined } },
+        { description: 'a zero running speed', params: { ...validRequest, runningSpeedKmH: 0 } },
+        { description: 'a NaN acceleration', params: { ...validRequest, accelerationMps2: Number.NaN } },
+        { description: 'a negative deceleration', params: { ...validRequest, decelerationMps2: -1 } },
+        { description: 'a string running speed', params: { ...validRequest, runningSpeedKmH: '90' } },
+        { description: 'missing coordinates', params: { ...validRequest, coordinates: undefined } },
+        { description: 'a non-numeric coordinate', params: { ...validRequest, coordinates: [[0, 0], ['a', 1]] } },
+        { description: 'a single stop', params: { ...validRequest, stopCoordinateIndices: [0] } },
+        { description: 'a negative stop index', params: { ...validRequest, stopCoordinateIndices: [-1, 5] } },
+        { description: 'a non-integer stop index', params: { ...validRequest, stopCoordinateIndices: [0, 2.5] } },
+        { description: 'decreasing stop indices', params: { ...validRequest, stopCoordinateIndices: [5, 0] } },
+        {
+            description: 'a stop index out of the coordinates',
+            params: { ...validRequest, stopCoordinateIndices: [0, smoothArc.length] }
+        }
+    ])('returns an error status for $description', async ({ params }) => {
+        const status = await emitCurveSegmentDurations(params);
         expect(Status.isStatusError(status)).toBe(true);
     });
 });

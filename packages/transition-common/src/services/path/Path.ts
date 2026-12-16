@@ -84,6 +84,12 @@ export type PathAttributesData = {
     customLayoverMinutes?: number;
     increaseRoutingRadiiToIncludeExistingPathShape?: boolean;
     minMatchingTimestamp?: number; // timestamp used for map matching routing, in seconds, set in advanced fields
+    /**
+     * For rail modes, when `true`, the curves whose radius limits the speed slow the vehicle down in the
+     * segment travel times. Only applies when the times come from the running speed (routing engine other
+     * than 'engine'). Defaults to `false`.
+     */
+    applyRailCurveSpeedLimits?: boolean;
 
     // ***** Fields defined by the user per segment (through map interactions)
     nodeTypes: string[];

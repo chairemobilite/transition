@@ -6,7 +6,7 @@
  */
 import _cloneDeep from 'lodash/cloneDeep';
 import { TransitObjectStub, GenericCollectionStub } from '../../__tests__/TransitObjectStub';
-import { generatePathGeographyFromRouting } from '../PathGeographyGenerator';
+import { buildRoutedPathGeometry, generatePathGeographyFromRouting } from '../PathGeographyGenerator';
 import { pathGeographyUtils as PathGeographyUtils } from '../PathGeographyUtils';
 import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 import { TestUtils } from 'chaire-lib-common/lib/test';
@@ -2278,3 +2278,102 @@ describe('segmentsByServiceAndPeriod remapping on path edits', () => {
         verifyPeriodAggregates(amData);
     });
 });
+
+describe('Rail curve segment durations', () => {
+    const routedLeg = (from: number[], to: number[], distance: number, duration: number) => ({
+        distance,
+        duration,
+        steps: [{ distance, geometry: { type: 'LineString' as const, coordinates: [from, to] } }]
+    });
+    // 3 nodes with a waypoint in the first segment and a trailing waypoint after the last node
+    const createPath = () => new TransitPathStub({
+        id: 'railPath',
+        line_id: line.get('id'),
+        nodes: [node1.properties.id, node4.properties.id, node6.properties.id],
+        data: {
+            nodeTypes: ['manual', 'manual', 'manual'],
+            waypoints: [[waypoint1], [], [waypoint5]],
+            waypointTypes: [['manual'], [], ['manual']],
+            routingEngine: 'manual',
+            routingMode: 'driving',
+            defaultDwellTimeSeconds: DEFAULT_DWELL_TIME,
+            defaultAcceleration: DEFAULT_ACC_DEC,
+            defaultDeceleration: DEFAULT_ACC_DEC,
+            defaultRunningSpeedKmH: DEFAULT_SPEED,
+            maxRunningSpeedKmH: DEFAULT_MAX_SPEED
+        }
+    }) as any;
+    const routingResult = {
+        tracepoints: [node1, TestUtils.makePoint(waypoint1), node4, node6, TestUtils.makePoint(waypoint5)],
+        matchings: [{
+            confidence: 99,
+            distance: 5500,
+            duration: 416.67,
+            legs: [
+                routedLeg(node1.geometry.coordinates, waypoint1, 1500, 100),
+                routedLeg(waypoint1, node4.geometry.coordinates, 1500, 150),
+                routedLeg(node4.geometry.coordinates, node6.geometry.coordinates, 1000, 66.67),
+                routedLeg(node6.geometry.coordinates, waypoint5, 1500, 100)
+            ]
+        }]
+    };
+
+    test('buildRoutedPathGeometry splits the coordinates into node segments and a trailing segment', () => {
+        const path = createPath();
+        const nodeGeojson = PathGeographyUtils.prepareNodesAndWaypoints(path, DEFAULT_SPEED / 3.6);
+
+        expect(buildRoutedPathGeometry(path, nodeGeojson, [routingResult])).toEqual({
+            coordinates: [
+                node1.geometry.coordinates,
+                waypoint1,
+                node4.geometry.coordinates,
+                node6.geometry.coordinates,
+                waypoint5
+            ],
+            nodeSegments: [
+                { coordinatesStartIndex: 0, routedDurationSeconds: 250, distanceMeters: 3000 },
+                { coordinatesStartIndex: 2, routedDurationSeconds: 66.67, distanceMeters: 1000 }
+            ],
+            trailingSegment: { coordinatesStartIndex: 3, routedDurationSeconds: 100, distanceMeters: 1500 }
+        });
+    });
+
+    test('generatePathGeographyFromRouting uses the curve segment durations', () => {
+        const path = createPath();
+        const nodeGeojson = PathGeographyUtils.prepareNodesAndWaypoints(path, DEFAULT_SPEED / 3.6);
+        const curveSegmentDurations = [
+            { calculatedSegmentDurationSeconds: 399.4, noDwellTimeDurationSeconds: 300 },
+            { calculatedSegmentDurationSeconds: 120, noDwellTimeDurationSeconds: 90.5 }
+        ];
+
+        generatePathGeographyFromRouting(path, nodeGeojson, [routingResult], {}, curveSegmentDurations);
+
+        expect(path.attributes.segments).toEqual([0, 2, 3]);
+        expect(path.attributes.data.segments.slice(0, 2)).toEqual([
+            { travelTimeSeconds: 400, distanceMeters: 3000 },
+            { travelTimeSeconds: 120, distanceMeters: 1000 }
+        ]);
+        expect(path.attributes.data.travelTimeWithoutDwellTimesSeconds).toEqual(390.5);
+        expect(path.attributes.data.operatingTimeWithoutLayoverTimeSeconds).toEqual(
+            400 + 120 + NODE4_DWELL_TIME + DEFAULT_DWELL_TIME
+        );
+    });
+
+    test.each([
+        { description: 'zero', calculatedSegmentDurationSeconds: 0 },
+        { description: 'negative', calculatedSegmentDurationSeconds: -1 },
+        { description: 'NaN', calculatedSegmentDurationSeconds: Number.NaN }
+    ])('generatePathGeographyFromRouting throws for a $description curve segment duration', ({ calculatedSegmentDurationSeconds }) => {
+        const path = createPath();
+        const nodeGeojson = PathGeographyUtils.prepareNodesAndWaypoints(path, DEFAULT_SPEED / 3.6);
+        const curveSegmentDurations = [
+            { calculatedSegmentDurationSeconds, noDwellTimeDurationSeconds: 300 },
+            { calculatedSegmentDurationSeconds: 120, noDwellTimeDurationSeconds: 90 }
+        ];
+
+        expect(() =>
+            generatePathGeographyFromRouting(path, nodeGeojson, [routingResult], {}, curveSegmentDurations)
+        ).toThrow(TrError);
+    });
+});
+
