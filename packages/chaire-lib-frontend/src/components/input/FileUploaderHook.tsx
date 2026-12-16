@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
-import type { FileUploadOptions, FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
+import type { FileUploadStatus } from 'chaire-lib-common/lib/utils/files/fileUpload/types';
 import { uploadFileInChunks } from '../../services/fileUpload';
 
 export const useFileUploader = (autoImport = true, progressName = 'UploadingFile') => {
@@ -31,8 +31,15 @@ export const useFileUploader = (autoImport = true, progressName = 'UploadingFile
         }
     };
 
-    const upload = async (file: File, options: FileUploadOptions) => {
-        await uploadFileInChunks(file, options, onStatus);
+    /**
+     * Upload a file to the server, in chunks
+     *
+     * @param file The file to upload
+     * @param uploadKind The kind of upload, which has its own socket route. The
+     * server decides where to save the file and what to do with it.
+     */
+    const upload = async (file: File, uploadKind: string) => {
+        await uploadFileInChunks(file, uploadKind, onStatus);
     };
 
     /**

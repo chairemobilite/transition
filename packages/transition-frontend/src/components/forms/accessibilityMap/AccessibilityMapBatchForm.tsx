@@ -114,15 +114,9 @@ class AccessibilityMapBatchForm extends ChangeEventsForm<
 
     async onUploadCsv() {
         if (this.state.csvFile) {
-            const response = await uploadFileInChunks(this.state.csvFile, {
-                uploadType: 'imports',
-                data: {
-                    objects: 'csv',
-                    filename: 'batchAccessMap.csv'
-                }
-            });
-            console.log('Batch accessibility map upload status', response);
-            if (response.status === 'completed') {
+            const status = await uploadFileInChunks(this.state.csvFile, 'batchAccessMap');
+            console.log('Batch accessibility map upload status', status);
+            if (status.status === 'completed') {
                 this.setState({ csvUploadedToServer: true });
             } else {
                 this.setState({ errors: ['Failed to upload the file'] });

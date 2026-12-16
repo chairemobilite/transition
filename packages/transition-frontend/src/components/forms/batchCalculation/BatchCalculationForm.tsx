@@ -121,6 +121,7 @@ const BatchCalculationForm: React.FunctionComponent<BatchCalculationFormProps & 
                     <GenericCsvImportAndMappingForm
                         csvFieldMapper={demand}
                         onUpdate={onDemandStepComplete}
+                        uploadKind="batchRouting"
                         importFileName="batchRouting.csv"
                     />
                 </React.Fragment>

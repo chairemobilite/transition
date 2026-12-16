@@ -10,6 +10,7 @@ import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 
 import LoadingPage from 'chaire-lib-frontend/lib/components/pages/LoadingPage';
 import { useFileUploader } from 'chaire-lib-frontend/lib/components/input/FileUploaderHook';
+import type { TransitionUploadKind } from 'transition-common/lib/services/uploads/types';
 import InputFile from 'chaire-lib-frontend/lib/components/input/InputFile';
 import FormErrors from 'chaire-lib-frontend/lib/components/pageParts/FormErrors';
 import Button from 'chaire-lib-frontend/lib/components/input/Button';
@@ -32,13 +33,16 @@ type GenericCsvImportAndMappingFormProps<T extends Record<string, string> = Reco
      */
     onUpdate: (csvFieldMapper: CsvFileAndFieldMapper<T>, isReadyAndValid: boolean) => void;
     /**
-     * The name to use when uploading the file to the server.
+     * The kind of upload for the file. The server decides where to save it.
      *
      * FIXME There is currently no way for users to delete and manage uploaded
-     * files, so to avoid filling the upload directory, all uploads from a same
-     * context will have the same name, overwriting previous uploads. Maybe
-     * eventually drop this importFileName and just use the actual name of the
-     * file, when we know how to clean them up.
+     * files, so to avoid filling the upload directory, all uploads of a same
+     * kind have the same name on the server, overwriting previous uploads.
+     */
+    uploadKind: TransitionUploadKind;
+    /**
+     * The name of the uploaded file on the server, which is the file name of
+     * the upload kind. The server uses it to find the uploaded file.
      */
     importFileName: string;
 };
@@ -97,13 +101,7 @@ const GenericCsvImportAndMappingForm = <T extends Record<string, string> = Recor
     const onUpload = () => {
         if (fileImportRef.current.files && fileImportRef.current.files.length > 0) {
             const file = fileImportRef.current.files[0];
-            upload(file, {
-                uploadType: 'imports',
-                data: {
-                    objects: 'csv',
-                    filename: props.importFileName
-                }
-            });
+            upload(file, props.uploadKind);
         }
     };
 

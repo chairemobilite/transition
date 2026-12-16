@@ -37,7 +37,7 @@ const ScenariosImportForm: React.FunctionComponent<ScenarioImportFormProps> = (p
     return (
         <FileImportForm
             pluralizedObjectsName={'scenarios'}
-            fileNameWithExtension={'scenarios.json'}
+            uploadKind="importScenarios"
             label={t('main:JsonFile')}
             closeImporter={closeImporter}
         />
