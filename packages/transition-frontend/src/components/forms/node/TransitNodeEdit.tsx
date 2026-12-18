@@ -14,6 +14,7 @@ import { featureCollection as turfFeatureCollection } from '@turf/turf';
 import InputString from 'chaire-lib-frontend/lib/components/input/InputString';
 import InputText from 'chaire-lib-frontend/lib/components/input/InputText';
 import InputColor from 'chaire-lib-frontend/lib/components/input/InputColor';
+import InputSelect from 'chaire-lib-frontend/lib/components/input/InputSelect';
 import InputRadio from 'chaire-lib-frontend/lib/components/input/InputRadio';
 import InputWrapper from 'chaire-lib-frontend/lib/components/input/InputWrapper';
 import { getAutocompleteList } from 'chaire-lib-frontend/lib/services/autoCompleteNextService';
@@ -326,6 +327,20 @@ class TransitNodeEdit extends SaveableObjectForm<Node, NodeFormProps, NodeFormSt
                                 value={node.attributes.code}
                                 onValueUpdated={(value) => this.onValueChange('code', value)}
                                 autocompleteChoices={this.state.codeAutocompleteChoices}
+                            />
+                        </InputWrapper>
+                        <InputWrapper label={this.props.t('transit:transitNode:WheelchairBoarding')}>
+                            <InputSelect
+                                id={`formFieldTransitNodeEditWheelchairBoarding${nodeId}`}
+                                disabled={isFrozen}
+                                value={String(node.attributes.data.gtfs?.wheelchair_boarding ?? 0)}
+                                choices={[{ value: '0' }, { value: '1' }, { value: '2' }]}
+                                localePrefix="transit:transitNode:wheelchairBoarding"
+                                t={this.props.t}
+                                noBlank={true}
+                                onValueChange={(e) =>
+                                    this.onValueChange('data.gtfs.wheelchair_boarding', { value: Number(e.target.value) })
+                                }
                             />
                         </InputWrapper>
                         {isFrozen !== true && (

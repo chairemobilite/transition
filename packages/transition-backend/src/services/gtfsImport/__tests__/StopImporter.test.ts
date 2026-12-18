@@ -64,7 +64,7 @@ const stopToImportData = (data) => {
         stop_lat: parseFloat(stop_lat), 
         stop_lon: parseFloat(stop_lon), 
         location_type: location_type === '' ? 0 : !location_type ? 0 : parseInt(location_type),
-        wheelchair_boarding: wheelchair_boarding === '' ? 0 : !wheelchair_boarding ? 0 : parseInt(wheelchair_boarding),
+        wheelchair_boarding: ['1', '2'].includes(wheelchair_boarding) ? parseInt(wheelchair_boarding) : 0,
         ...rest };
 } 
 
@@ -108,7 +108,7 @@ describe('GTFS Stop import preparation', () => {
         currentData = {
             'stops.txt': [
                 { stop_id: 'da587d05-45d6-461b-b4a1-7383d4b6f858', stop_code: '1111', stop_name: 'Corner Unit W and Test N', stop_lat: '', stop_lon: '', location_type: '3', parent_station: '' },
-                { stop_id: '9eae22c9-333b-4734-b9ea-b351fd4ce187', stop_code: '1112', stop_name: '', stop_lat: '45.595473682', stop_lon: '-73.642621307', location_type: '0', parent_station: '' },
+                { stop_id: '9eae22c9-333b-4734-b9ea-b351fd4ce187', stop_code: '1112', stop_name: '', stop_lat: '45.595473682', stop_lon: '-73.642621307', location_type: '0', parent_station: '', wheelchair_boarding: '3' },
             ]
         };
 
@@ -161,6 +161,17 @@ describe('GTFS Stops import', () => {
                 const gtfsData = stopData[j].data.gtfs as any;
                 expect(gtfsData).toBeDefined();
                 Object.keys(gtfsData).forEach(key => expect(gtfsData[key]).toBeDefined());
+            }
+        }
+
+        for (const stopData of importData) {
+            const node = data[stopData.stop.stop_id];
+            const importedStop = node.attributes.data.stops?.find(
+                (stop) => stop.data.gtfs?.stop_id === stopData.stop.stop_id
+            );
+            expect(importedStop?.data.gtfs?.wheelchair_boarding).toBe(stopData.stop.wheelchair_boarding);
+            if (node.countStops() === 1) {
+                expect(node.attributes.data.gtfs?.wheelchair_boarding).toBe(stopData.stop.wheelchair_boarding);
             }
         }
     });
