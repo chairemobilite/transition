@@ -9,6 +9,7 @@ import type GeoJSON from 'geojson';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
 import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
 
 import transitNodesDbQueries from '../../models/db/transitNodes.db.queries';
@@ -243,7 +244,7 @@ export class AccessibilityWeightCalculator {
                 maxBirdDistance: 0,
                 maxNetworkDistance: 0,
                 maxTravelTime: 0,
-                routingService: routingServiceManager.getRoutingServiceForEngine('engine')
+                routingService: routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE)
             });
         }
 
@@ -276,7 +277,7 @@ export class AccessibilityWeightCalculator {
             maxBirdDistance,
             maxNetworkDistance,
             maxTravelTime,
-            routingService: routingServiceManager.getRoutingServiceForEngine('engine')
+            routingService: routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE)
         });
     }
 
@@ -673,6 +674,7 @@ export class AccessibilityWeightCalculator {
 
             // Validate and filter based on decay input type
             // Skip POIs that are not accessible (null/undefined is acceptable, but NaN indicates an error)
+            let inputValue: DecayInputValue;
             if (decayInputType === 'travelTime') {
                 // For travel time: skip if null/undefined (POI not accessible), but throw if NaN (error)
                 if (travelTimeSeconds === null || travelTimeSeconds === undefined) {
@@ -692,6 +694,10 @@ export class AccessibilityWeightCalculator {
                 if (travelTimeSeconds > maxTravelTime) {
                     continue;
                 }
+                inputValue = {
+                    travelTimeSeconds,
+                    distanceMeters: distanceMeters ?? undefined
+                };
             } else if (decayInputType === 'networkDistance') {
                 // For network distance: skip if null/undefined (POI not accessible), but throw if NaN (error)
                 if (distanceMeters === null || distanceMeters === undefined) {
@@ -711,6 +717,10 @@ export class AccessibilityWeightCalculator {
                 if (distanceMeters > maxNetworkDistance) {
                     continue;
                 }
+                inputValue = {
+                    distanceMeters,
+                    travelTimeSeconds: travelTimeSeconds ?? undefined
+                };
             } else {
                 // For birdDistance, we shouldn't reach here (handled in the if branch above)
                 return Status.createError(
@@ -723,11 +733,6 @@ export class AccessibilityWeightCalculator {
             }
 
             // Calculate decay value
-            const inputValue: DecayInputValue = {
-                distanceMeters,
-                travelTimeSeconds
-            };
-
             try {
                 const decayValue = DecayFunctionCalculator.calculateDecay(
                     inputValue,

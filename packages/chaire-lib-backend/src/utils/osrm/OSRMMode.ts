@@ -4,7 +4,6 @@
  * This file is licensed under the MIT License.
  * License text available at https://opensource.org/licenses/MIT
  */
-import _merge from 'lodash/merge';
 import _camelCase from 'lodash/camelCase';
 import _flatten from 'lodash/flatten';
 
@@ -13,14 +12,14 @@ import type osrm from 'osrm'; // Types from the osrm API definition see https://
 
 import type * as RoutingService from 'chaire-lib-common/lib/services/routing/RoutingService';
 import * as Status from 'chaire-lib-common/lib/utils/Status';
-import type { TransitionRouteOptions, TransitionMatchOptions } from 'chaire-lib-common/lib/api/OSRMRouting';
+import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 
 import fetchRetry from 'fetch-retry';
 const fetch = fetchRetry(global.fetch);
 
 type OSRMServiceTypes = 'route' | 'nearest' | 'table' | 'match' | 'trip' | 'tile';
 
-type OSRMOptions = osrm.MatchOptions | osrm.RouteOptions | osrm.TableOptions;
+const DEFAULT_MATCH_RADIUS_METERS = 20;
 
 const COMMON_FETCH_OPTIONS = {
     headers: {
@@ -72,34 +71,28 @@ class OSRMMode {
         }
     }
 
-    public async route(params: TransitionRouteOptions): Promise<Status.Status<osrm.RouteResults>> {
+    public async route(params: RoutingService.RouteParameters): Promise<Status.Status<osrm.RouteResults>> {
         this.validateParamMode(params.mode);
         //TODO validate that points is not empty?? Does it make sense ?
 
         // Fill in default values if they are not defined. The geometries are
         // always GeoJSON, even if the parameters ask otherwise.
-        const parameters = _merge(
-            {
-                alternatives: params?.withAlternatives === true ? true : false,
-                steps: false,
-                annotations: false, // use "nodes" to get all osm nodes ids
-                overview: 'full',
-                continue_straight: 'default'
-            },
-            params,
-            { geometries: 'geojson' as const }
-        );
+        const parameters = {
+            alternatives: params.withAlternatives === true,
+            steps: params.showSteps ?? false,
+            annotations: params.annotations ?? false, // use "nodes" to get all osm nodes ids
+            overview: params.overview ?? 'full',
+            continue_straight: params.continueStraight ?? 'default',
+            geometries: 'geojson' as const
+        };
 
         const optionKeys = ['alternatives', 'steps', 'annotations', 'continue_straight', 'geometries', 'overview'];
 
-        const routeQuery = this.buildOsrmQuery('route', params.points, optionKeys, parameters);
+        const routeQuery = this.buildOsrmQuery('route', params.points.features, optionKeys, parameters);
 
         const response = await fetch(routeQuery, COMMON_FETCH_OPTIONS);
 
-        const routingResultJson = await response.json();
-
-        //TODO Validate that this is used somewhere. Not part of the object definition
-        routingResultJson.query = routeQuery;
+        const routingResultJson = await response.json() as osrm.RouteResults;
 
         // Process result if OSRM returned a valid response
         if (response.ok) {
@@ -109,7 +102,32 @@ class OSRMMode {
         }
     }
 
-    public async match(params: TransitionMatchOptions): Promise<Status.Status<osrm.MatchResults>> {
+    public async isAvailable(): Promise<boolean> {
+        // OSRM does not have a "status" endpoint (unlike Valhalla, for instance), so we send a dummy route request.
+        const protocol = this._isSecure ? 'https' : 'http';
+        const url = `${protocol}://${this._host}:${this._port}/route/v1/${this._mode}/0,0;0,0?overview=false`;
+
+        try {
+            const response = await fetch(url, {
+                ...COMMON_FETCH_OPTIONS,
+                signal: AbortSignal.timeout(3000)
+            });
+            if (response.ok) {
+                return true;
+            }
+            if (response.status >= 500) {
+                return false;
+            }
+
+            const result = await response.json() as { code?: unknown };
+            return typeof result.code === 'string';
+        } catch (error) {
+            console.warn(`Could not check OSRM server availability for mode ${this._mode}`, error);
+            return false;
+        }
+    }
+
+    public async match(params: RoutingService.MapMatchParameters): Promise<Status.Status<osrm.MatchResults>> {
         this.validateParamMode(params.mode);
 
         //TODO validate that points is not empty?? Does it make sense ?
@@ -117,23 +135,22 @@ class OSRMMode {
         //TODO Maybe default values should be handled by a params object directly?
         // Fill in default values if they are not defined. The geometries are
         // always GeoJSON, even if the parameters ask otherwise.
-        const parameters = _merge(
-            {
-                radiuses: [],
-                timestamps: [],
-                alternatives: false,
-                steps: true,
-                annotations: false,
-                gaps: 'ignore',
-                overview: 'full'
-            },
-            params,
-            { geometries: 'geojson' as const }
-        );
+        const features = params.points.features;
+        const parameters = {
+            radiuses: features.map((feature) =>
+                ceilToPositiveInteger((feature.properties?.radius || DEFAULT_MATCH_RADIUS_METERS) / 3)
+            ),
+            timestamps: features.map((feature) => feature.properties?.timestamp || 0),
+            steps: params.showSteps ?? true,
+            annotations: params.annotations ?? false,
+            gaps: 'ignore',
+            overview: params.overview ?? 'full',
+            geometries: 'geojson' as const
+        };
 
         const optionKeys = ['radiuses', 'timestamps', 'steps', 'annotations', 'gaps', 'geometries', 'overview'];
 
-        const matchQuery = this.buildOsrmQuery('match', params.points, optionKeys, parameters);
+        const matchQuery = this.buildOsrmQuery('match', features, optionKeys, parameters);
 
         const response = await fetch(matchQuery, COMMON_FETCH_OPTIONS);
 
@@ -268,7 +285,7 @@ class OSRMMode {
         service: OSRMServiceTypes,
         features: GeoJSON.Feature<GeoJSON.Point>[],
         optionsKeys: string[],
-        params: OSRMOptions
+        params: Record<string, unknown>
     ): string {
         // Build the http://host:port/ part
         const prefix = this.buildUrlPrefix();
@@ -289,7 +306,7 @@ class OSRMMode {
         return fullQuery;
     }
 
-    private buildOptionsQuery(keys: string[], options: OSRMOptions): string {
+    private buildOptionsQuery(keys: string[], options: Record<string, unknown>): string {
         const optionsArray: string[] = [];
 
         keys.forEach((key) => {

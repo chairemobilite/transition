@@ -72,6 +72,24 @@ yarn node --max-old-space-size=4096 packages/chaire-lib-backend/lib/scripts/osrm
 yarn node --max-old-space-size=4096 packages/chaire-lib-backend/lib/scripts/osrm/prepareOsmNetworkData.task.js
 ```
 
+<details>
+<summary>Optional Valhalla support</summary>
+
+Valhalla is an optional routing engine that can be used for features such as isochrones. It must be started manually for now. Install [Osmium Tool](https://osmcode.org/osmium-tool/) first; it is used below to convert the downloaded OpenStreetMap data to `pbf` format. After the OSM data has been downloaded by the `downloadOsmNetworkData.task.js` script above, run the following commands to setup Valhalla and execute it in a Docker container:
+
+These paths assume the default project directory, `runtime/` at the repository root. If you use [examples/config.js](examples/config.js), its project directory is `examples/runtime/`; replace `runtime` with `examples/runtime` in the commands below.
+
+```shell
+mkdir -p runtime/valhalla/custom_files
+cd runtime/valhalla
+osmium cat ../imports/osm_network_data.osm -o custom_files/osm_network_data.osm.pbf
+docker run -dt --name valhalla -p 8002:8002 -v $PWD/custom_files:/custom_files ghcr.io/valhalla/valhalla-scripted:latest
+```
+
+You must also modify `config.js` to enable Valhalla support. See the example config file to see how to do this.
+
+</details>
+
 ### Prepare the environment file
 
 Transition relies on a few environment variables, that can either be set on the system, or contained in a .env file. First, copy the example .env file and edit the variables.

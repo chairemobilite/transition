@@ -7,6 +7,27 @@
 import type { TranslatableMessage } from 'chaire-lib-common/lib/utils/TranslatableMessage';
 import { validateTrQueryAttributes } from '../transitRouting/TransitRoutingQueryAttributes';
 import type { TransitRoutingQueryAttributes } from 'chaire-lib-common/lib/services/routing/types';
+import type { RoutingEngine, RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
+import type { RoutingOrTransitMode } from 'chaire-lib-common/lib/config/routingModes';
+
+export const getCompatibleBatchRoutingEngine = (
+    routingModes: RoutingOrTransitMode[],
+    availableRoutingCapabilities: RoutingEngineCapabilities[] = []
+): RoutingEngine | undefined => {
+    const networkModes = routingModes.filter((mode) => mode !== 'transit');
+    if (networkModes.length === 0) {
+        return undefined;
+    }
+
+    const compatibleEngines = availableRoutingCapabilities
+        .filter((capability) =>
+            capability.methods.includes('route') &&
+            networkModes.every((mode) => capability.modes.includes(mode))
+        )
+        .map(({ engine }) => engine);
+
+    return compatibleEngines.find((engine) => engine === 'osrm') ?? compatibleEngines[0];
+};
 
 /**
  * Verify that batch parameters are valid

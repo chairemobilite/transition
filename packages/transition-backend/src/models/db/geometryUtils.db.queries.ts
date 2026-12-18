@@ -1,12 +1,12 @@
 /*
- * Copyright 2025, Polytechnique Montreal and contributors
- *
- * This file is licensed under the MIT License.
- * License text available at https://opensource.org/licenses/MIT
- */
+* Copyright 2025, Polytechnique Montreal and contributors
+*
+* This file is licensed under the MIT License.
+* License text available at https://opensource.org/licenses/MIT
+*/
 
 /* This file contains geometry operations that uses postgis queries instead
-   of code libraries */
+of code libraries */
 
 import knex from 'chaire-lib-backend/lib/config/shared/db.config';
 import { randomUUID } from 'crypto';
@@ -14,7 +14,94 @@ import type GeoJSON from 'geojson';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import type { Knex } from 'knex';
 
-export async function clipPolygon(circles: Array<{ center: [number, number]; radiusKm: number }>): Promise<any> {
+interface GeometryUnionQueryResult {
+    rows: Array<{ geometry_json: string | null }>;
+}
+
+async function unionPostGIS(
+    trx: Knex.Transaction,
+    tableName: string,
+    indexName: string
+): Promise<GeoJSON.MultiPolygon['coordinates']> {
+    // Create spatial index
+    await trx.raw('CREATE INDEX ?? ON ?? USING GIST (geom)', [indexName, tableName]);
+
+    // Update statistics for optimal query planning
+    await trx.raw('ANALYZE ??', [tableName]);
+
+    const result = await trx.raw<GeometryUnionQueryResult>(
+        `
+                SELECT ST_AsGeoJSON(
+                    ST_MULTI(
+                        ST_Union(geom)
+                    )
+                ) AS geometry_json
+                FROM ??
+                `,
+        [tableName]
+    );
+
+    const geometryJson = result.rows?.[0]?.geometry_json;
+    if (!geometryJson) {
+        throw new Error('[PostGIS] No geometry returned from polygon union');
+    }
+
+    const geometry = JSON.parse(geometryJson) as GeoJSON.Geometry | null;
+    if (!geometry || geometry.type !== 'MultiPolygon') {
+        throw new Error(
+            `[PostGIS] Expected MultiPolygon from union, got ${geometry?.type ?? 'unknown'}`
+        );
+    }
+
+    return geometry.coordinates;
+}
+
+export async function unionPolygons(
+    polygons: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>[]
+): Promise<GeoJSON.MultiPolygon['coordinates']> {
+    if (polygons.length === 0) {
+        return [];
+    }
+
+    return knex.transaction(async (trx) => {
+        const uniqueId = randomUUID().replace(/-/g, '_').substring(0, 16);
+        const tableName = `temp_polygons_${uniqueId}`;
+        const indexName = `idx_polygons_${uniqueId}`;
+
+        // Create temporary table
+        await trx.raw(
+            `
+            CREATE TEMP TABLE ?? (
+                geom geometry(Geometry, 4326)
+            ) ON COMMIT DROP
+            `,
+            [tableName]
+        );
+
+        // Insert geometries
+        const chunkSize = 500;
+
+        for (let i = 0; i < polygons.length; i += chunkSize) {
+            const chunk = polygons.slice(i, i + chunkSize);
+
+            await trx(tableName).insert(
+                chunk.map(({ geometry }) => ({
+                    geom: trx.raw(
+                        'ST_SetSRID(ST_GeomFromGeoJSON(?), 4326)',
+                        [JSON.stringify(geometry)]
+                    )
+                }))
+            );
+        }
+
+        // Perform union
+        return unionPostGIS(trx, tableName, indexName);
+    });
+}
+
+export async function unionCircles(
+    circles: Array<{ center: [number, number]; radiusKm: number }>
+): Promise<GeoJSON.MultiPolygon['coordinates']> {
     if (circles.length === 0) {
         return [];
     }
@@ -81,50 +168,19 @@ export async function clipPolygon(circles: Array<{ center: [number, number]; rad
                 `
                 CREATE TEMPORARY TABLE ?? ON COMMIT DROP AS
                     SELECT
-                        ROW_NUMBER() OVER () as id,
                         center_point,
                         radius_meters,
                         ST_Buffer(
                             center_point::geography,
                             radius_meters::double precision,
                             'quad_segs=6'
-                        )::geometry as circle_geom
+                        )::geometry as geom
                     FROM (VALUES ${valuePlaceholders.join(',\n')}) AS t(center_point, radius_meters)
                 `,
                 [tableName, ...bindings]
             );
 
-            // Create spatial index
-            await trx.raw('CREATE INDEX ?? ON ?? USING GIST (circle_geom)', [indexName, tableName]);
-
-            // Update statistics for optimal query planning
-            await trx.raw('ANALYZE ??', [tableName]);
-
-            const result = await trx.raw(
-                `
-                SELECT ST_AsGeoJSON(
-                    ST_MULTI(
-                        ST_Union(circle_geom ORDER BY id)
-                    )
-                ) AS geometry_json
-                FROM ??
-                `,
-                [tableName]
-            );
-
-            if (result.rows && result.rows.length > 0 && result.rows[0].geometry_json) {
-                const geometry = JSON.parse(result.rows[0].geometry_json);
-
-                if (geometry.type === 'MultiPolygon') {
-                    return geometry.coordinates;
-                }
-
-                console.error('[PostGIS] Unexpected geometry type:', geometry.type);
-                return [];
-            }
-
-            console.error('[PostGIS] No geometry returned');
-            return [];
+            return unionPostGIS(trx, tableName, indexName);
         });
     } catch (error) {
         console.error('Error in PostGIS polygon generation:', error);

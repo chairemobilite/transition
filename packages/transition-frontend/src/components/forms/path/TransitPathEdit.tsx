@@ -52,6 +52,7 @@ import * as Status from 'chaire-lib-common/lib/utils/Status';
 import { isRailMode } from 'transition-common/lib/services/line/types';
 import type { CurveAnalysisResponse } from 'transition-common/lib/services/path/railCurves/types';
 import { requestRailCurveAnalysis, curveSegmentsToGeojson } from '../../../services/path/railCurveAnalysis';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 const lineModesConfigByMode = {};
 for (let i = 0, countI = lineModesConfig.length; i < countI; i++) {
     const lineMode = lineModesConfig[i];
@@ -92,7 +93,7 @@ const ScheduleGenerationFailuresModal: React.FunctionComponent<ScheduleGeneratio
 interface PathFormProps extends WithTranslation {
     path: Path;
     line: Line;
-    availableRoutingModes: string[];
+    availableRoutingCapabilities: RoutingEngineCapabilities[];
 }
 
 interface PathFormState extends SaveableObjectState<Path> {
@@ -614,7 +615,9 @@ class TransitPathEdit extends SaveableObjectForm<Path, PathFormProps, PathFormSt
         const compatibleRoutingModes = lineModesConfigByMode[mode].compatibleRoutingModes;
         for (let i = 0, countI = compatibleRoutingModes.length; i < countI; i++) {
             const routingModeShortname = compatibleRoutingModes[i];
-            if (this.props.availableRoutingModes.includes(routingModeShortname)) {
+            if (
+                this.props.availableRoutingCapabilities.some(({ modes }) => modes.includes(routingModeShortname))
+            ) {
                 routingModeFound = routingModeFound || routingModeShortname === pathRoutingMode;
                 routingModes.push({
                     value: routingModeShortname

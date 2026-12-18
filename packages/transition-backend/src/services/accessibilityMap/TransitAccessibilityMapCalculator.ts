@@ -7,6 +7,7 @@
 import {
     featureCollection as turfFeatureCollection,
     area as turfArea,
+    point as turfPoint,
     intersect as turfIntersect,
     difference as turfDifference
 } from '@turf/turf';
@@ -15,15 +16,23 @@ import type { Feature, FeatureCollection, Point, MultiPolygon } from 'geojson';
 import _cloneDeep from 'lodash/cloneDeep';
 import _sum from 'lodash/sum';
 import { randomUUID } from 'crypto'; //TODO Only for console.time id, to me removed
+import PQueue from 'p-queue';
+import type { EventEmitter } from 'events';
 
-import type { AccessibilityMapAttributes } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
+import {
+    isAccessibilityPolygonCalculationMethod,
+    type AccessibilityMapAttributes,
+    type AccessibilityPolygonCalculationMethod
+} from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import type { TrRoutingResultAccessibilityMap } from 'chaire-lib-common/lib/services/transitRouting/types';
 import type { AccessibilityMapQueryOptions } from 'chaire-lib-common/lib/api/TrRouting';
+import type { IsochroneResults } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import { secondsSinceMidnightToTimeStr } from 'chaire-lib-common/lib/utils/DateTimeUtils';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
-import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
 import transitRoutingService from 'chaire-lib-backend/lib/services/transitRouting/TransitRoutingService';
+import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { getAvailableRoutingCapabilities } from 'chaire-lib-backend/lib/utils/routing/RoutingCapabilities';
 import {
     TransitAccessibilityMapResultByNode,
     type TransitAccessibilityMapWithPolygonResult,
@@ -37,7 +46,7 @@ import type {
 import NodeCollection from 'transition-common/lib/services/nodes/NodeCollection';
 import nodeDbQueries from '../../models/db/transitNodes.db.queries';
 import placesDbQueries from '../../models/db/places.db.queries';
-import { clipPolygon as clipPolygonWithPostGIS } from '../../models/db/geometryUtils.db.queries';
+import { unionCircles as unionCirclesPostGIS, unionPolygons as unionPolygonsPostGIS } from '../../models/db/geometryUtils.db.queries';
 import censusDbQueries from '../../models/db/census.db.queries';
 import { ceilToPositiveInteger } from 'chaire-lib-common/lib/utils/MathUtils';
 
@@ -69,6 +78,12 @@ export const getAttributesOrDefault = (attributes: Partial<AccessibilityMapAttri
     if (!attributes.locationGeojson) {
         throw 'There should be a valid location';
     }
+    if (
+        attributes.polygonCalculationMethod !== undefined &&
+        !isAccessibilityPolygonCalculationMethod(attributes.polygonCalculationMethod)
+    ) {
+        throw new Error(`Invalid polygonCalculationMethod: ${String(attributes.polygonCalculationMethod)}`);
+    }
     return {
         departureTimeSecondsSinceMidnight: attributes.departureTimeSecondsSinceMidnight,
         departureTime: isNumber(attributes.departureTimeSecondsSinceMidnight)
@@ -94,7 +109,8 @@ export const getAttributesOrDefault = (attributes: Partial<AccessibilityMapAttri
         placeName: attributes.placeName,
         calculatePois: attributes.calculatePois || false,
         calculatePopulation: attributes.calculatePopulation || false,
-        populationDataSourceName: attributes.populationDataSourceName || undefined
+        populationDataSourceName: attributes.populationDataSourceName || undefined,
+        polygonCalculationMethod: attributes.polygonCalculationMethod || 'buffer'
     };
 };
 
@@ -284,7 +300,8 @@ export class TransitAccessibilityMapCalculator {
     // FIXME: Type the options
     static async calculateWithPolygons(
         routingAttributes: AccessibilityMapAttributes,
-        options: TransitMapCalculationOptions = {}
+        options: TransitMapCalculationOptions = {},
+        progressEmitter?: EventEmitter
     ): Promise<TransitAccessibilityMapWithPolygonResult> {
         const { result, durations, nbCalculations, routingResult } = await TransitAccessibilityMapCalculator.calculate(
             routingAttributes,
@@ -298,10 +315,17 @@ export class TransitAccessibilityMapCalculator {
             const consoleTimerId = `Accessibility generatePolygons ${randomUUID().substring(0, 8)}`;
             console.time(consoleTimerId);
 
-            const polygons = await this.generatePolygonsWithPostGIS(attributes, result, durations, nbCalculations, {
-                isCancelled,
-                additionalProperties
-            });
+            const polygons = await this.generatePolygonsWithPostGIS(
+                attributes,
+                result,
+                durations,
+                nbCalculations,
+                {
+                    isCancelled,
+                    additionalProperties
+                },
+                progressEmitter
+            );
             if (isCancelled && isCancelled()) {
                 throw 'Cancelled';
             }
@@ -379,17 +403,20 @@ export class TransitAccessibilityMapCalculator {
             calculatePois?: boolean;
             calculatePopulation?: boolean;
             populationDataSourceName?: string;
+            polygonCalculationMethod?: AccessibilityPolygonCalculationMethod;
             [key: string]: any;
         },
         result: TransitAccessibilityMapResultByNode,
         durations: number[],
         deltaCount = 1,
-        options: TransitMapCalculationOptions = {}
+        options: TransitMapCalculationOptions = {},
+        progressEmitter?: EventEmitter
     ): Promise<Feature<MultiPolygon>[]> {
         const isCancelled = options.isCancelled || (() => false);
 
         durations.sort((a, b) => b - a); // durations must be in descending order so it appears correctly in qgis
 
+        const walkingPolygonCalculation = attributes.polygonCalculationMethod ?? 'buffer';
         const polygons: Feature<MultiPolygon>[] = [];
 
         const walkingSpeedMps = attributes.walkingSpeedMps;
@@ -464,21 +491,76 @@ export class TransitAccessibilityMapCalculator {
             }
 
             // Emit progress before processing
-            if (serviceLocator.eventManager) {
-                serviceLocator.eventManager.emit('progress', {
-                    name: 'AccessibilityMapPolygonGeneration',
-                    progress: stepI++ / stepsCount
-                });
-            }
+            progressEmitter?.emit('progress', {
+                name: 'AccessibilityMapPolygonGeneration',
+                progress: stepI++ / stepsCount
+            });
 
-            // Generate and union circles using PostGIS (auto-selects single query or batching)
-            const polygonCoordinates = await clipPolygonWithPostGIS(circles);
+            let polygonCoordinates: GeoJSON.MultiPolygon['coordinates'];
+
+            if (walkingPolygonCalculation === 'isochrone') {
+                const routingCapabilities = await getAvailableRoutingCapabilities();
+                // Find an engine which will allow calculating walking isochrones.
+                const isochroneEngine = routingCapabilities.find(
+                    ({ modes, methods }) => modes.includes('walking') && methods.includes('isochrone')
+                )?.engine;
+
+                if (!isochroneEngine) {
+                    throw new Error('Asked to calculate an isochrone polygon, but no suitable routing engine is available.');
+                }
+                const routingService = routingServiceManager.getRoutingServiceForEngine(isochroneEngine);
+
+                progressEmitter?.emit('progress', { name: 'AccessibilityMapPolygonGeneration', progress: 0.0 });
+
+                const queueConcurrency = 25;
+                let completedCount = 0;
+                const queue = new PQueue({ concurrency: queueConcurrency });
+                const results: IsochroneResults[] = await Promise.all(
+                    circles.map((circle) => {
+                        return queue.add(async () => {
+                            try {
+                                if (isCancelled()) {
+                                    throw 'Cancelled';
+                                }
+                                return await routingService.isochrone({
+                                    engine: isochroneEngine,
+                                    mode: 'walking',
+                                    center: turfPoint(circle.center).geometry,
+                                    distanceContours: [circle.radiusKm]
+                                });
+                            } finally {
+                                completedCount++;
+                                if (
+                                    completedCount % queueConcurrency === 0 ||
+                                    completedCount === circles.length
+                                ) {
+                                    progressEmitter?.emit('progress', {
+                                        name: 'AccessibilityMapPolygonGeneration',
+                                        progress: completedCount / circles.length
+                                    });
+                                }
+
+                            }
+                        });
+                    })
+                );
+
+                const polygons = results.flatMap((result) => result.features);
+                polygonCoordinates = await unionPolygonsPostGIS(polygons);
+                if (!polygonCoordinates || polygonCoordinates.length === 0) {
+                    throw new Error('Could not generate accessibility polygon from routing isochrones');
+                }
+
+                progressEmitter?.emit('progress', { name: 'AccessibilityMapPolygonGeneration', progress: 1.0 });
+            } else {
+                // Generate and union circles using PostGIS
+                polygonCoordinates = await unionCirclesPostGIS(circles);
+            }
 
             const polygon = _cloneDeep(defaultGeojsonPolygon);
             polygon.geometry.coordinates = polygonCoordinates;
 
             const area = turfArea(polygon);
-
             let accessiblePlacesCountByCategory;
             let accessiblePlacesCountByDetailedCategory;
 
@@ -521,9 +603,10 @@ export class TransitAccessibilityMapCalculator {
             polygons.push(polygon);
 
             // Emit progress after processing
-            if (serviceLocator.eventManager) {
-                serviceLocator.eventManager.emitProgress('AccessibilityMapPolygonGeneration', stepI++ / stepsCount);
-            }
+            progressEmitter?.emit('progress', {
+                name: 'AccessibilityMapPolygonGeneration',
+                progress: stepI++ / stepsCount
+            });
         }
 
         if (isCancelled()) {
