@@ -4,7 +4,12 @@
  * This file is licensed under the MIT License.
  * License text available at https://opensource.org/licenses/MIT
  */
-import { BatchCalculationParameters, isBatchParametersValid } from '../types';
+import {
+    BatchCalculationParameters,
+    getCompatibleBatchRoutingEngine,
+    isBatchParametersValid
+} from '../types';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 
 describe('Test isBatchParametersValid', () => {
     test('Test valid, without transit', () => {
@@ -96,6 +101,19 @@ describe('Test isBatchParametersValid', () => {
         expect(isBatchParametersValid(parameters)).toEqual({ valid: false, errors: ['transit:batchCalculation:errors:ParallelCalculationsIsTooLow']});
         expect(parameters.parallelCalculations).toEqual(-1);
 
+    });
+
+    test('Selects a compatible engine for all network modes', () => {
+        const capabilities: RoutingEngineCapabilities[] = [
+            { engine: 'osrm', modes: ['walking'], methods: ['route', 'tableFrom'] },
+            { engine: 'valhalla', modes: ['walking', 'cycling'], methods: ['route', 'isochrone'] }
+        ];
+
+        expect(getCompatibleBatchRoutingEngine(['walking', 'cycling'], capabilities)).toBe('valhalla');
+        expect(getCompatibleBatchRoutingEngine(['walking'], capabilities)).toBe('osrm');
+        expect(getCompatibleBatchRoutingEngine(['cycling'], capabilities)).toBe('valhalla');
+        expect(getCompatibleBatchRoutingEngine(['driving'], capabilities)).toBeUndefined();
+        expect(getCompatibleBatchRoutingEngine(['transit'], capabilities)).toBeUndefined();
     });
 });
 

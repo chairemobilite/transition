@@ -14,6 +14,7 @@ import config, {
 } from 'chaire-lib-common/lib/config/shared/project.config';
 import fs from 'fs';
 import type { RoutingMode } from 'chaire-lib-common/lib/config/routingModes';
+import type { ValhallaCosting } from '../utils/valhalla/Valhalla';
 
 export const DEFAULT_LOG_FILE_COUNT = 3; // 3 files
 export const DEFAULT_LOG_FILE_SIZE_KB = 5 * 1024; // 5MB
@@ -50,9 +51,9 @@ export type TrRoutingConfig = {
     // support it in both batch and single calculation
 };
 
-export type OsrmRoutingConfig = {
+export type RoutingEngineConfig = {
     /**
-     * Port used to access OSRM, either locally or remotely.
+     * Port used to access the routing engine, either locally or remotely.
      */
     port: number | null;
     /**
@@ -61,13 +62,18 @@ export type OsrmRoutingConfig = {
      */
     host: string | null;
     /**
-     * If true, a local instance of OSRM will be started when launching transition (client).
+     * If true, a local instance of the routing engine will be started when launching transition (client).
      */
     autoStart: boolean;
     /**
      * If true, this mode will be configured, otherwise it will be left out. Usable when routing paths.
      */
     enabled: boolean;
+};
+
+// TODO: Support auto starting with Valhalla as well (like OSRM)
+export type ValhallaEngineConfig = Omit<RoutingEngineConfig, 'autoStart'> & {
+    costing: ValhallaCosting;
 };
 
 // TODO Some project config option depend on the application, so should not be
@@ -107,7 +113,8 @@ export type ServerSideProjectConfiguration = {
         [key in RoutingMode]?: {
             defaultEngine: string;
             engines: {
-                osrmRouting?: OsrmRoutingConfig;
+                osrmRouting?: RoutingEngineConfig;
+                valhalla?: ValhallaEngineConfig;
             };
         };
     };
@@ -200,6 +207,12 @@ setProjectConfigurationCommon<ServerSideProjectConfiguration>({
                     host: null,
                     autoStart: true,
                     enabled: true
+                },
+                valhalla: {
+                    port: 8002,
+                    host: null,
+                    enabled: false,
+                    costing: 'auto'
                 }
             }
         },
@@ -222,6 +235,12 @@ setProjectConfigurationCommon<ServerSideProjectConfiguration>({
                     host: null,
                     autoStart: true,
                     enabled: true
+                },
+                valhalla: {
+                    port: 8002,
+                    host: null,
+                    enabled: false,
+                    costing: 'bicycle'
                 }
             }
         },
@@ -233,6 +252,12 @@ setProjectConfigurationCommon<ServerSideProjectConfiguration>({
                     host: null,
                     autoStart: true,
                     enabled: true
+                },
+                valhalla: {
+                    port: 8002,
+                    host: null,
+                    enabled: false,
+                    costing: 'pedestrian'
                 }
             }
         },

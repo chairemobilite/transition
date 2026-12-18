@@ -19,7 +19,7 @@ import { EventEmitter } from 'events';
 import Schedule from '../../schedules/Schedule';
 import PathCollection from '../../path/PathCollection';
 import { getPathObject } from '../../path/__tests__/PathData';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
 
 const eventManager = EventManagerMock.eventManagerMock;
@@ -235,8 +235,8 @@ describe('Test schedules management', () => {
 });
 
 describe('calculateDeadHeadTravelTimesBetweenPaths', () => {
-    const mockRoute = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').route;
-    const engineService = routingServiceManager.getRoutingServiceForEngine('engine');
+    const mockRoute = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).route;
+    const engineService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
     const originalRoute = engineService.route;
 
     beforeEach(() => {

@@ -27,9 +27,11 @@ export const getRouteByMode = async (
     mode: RoutingMode = 'walking',
     routingAttributes?: TripRoutingQueryAttributes
 ): Promise<RouteResults> => {
-    const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
+    const routingEngine = routingAttributes?.engine || DEFAULT_ROUTING_ENGINE;
+    const routingService = routingServiceManager.getRoutingServiceForEngine(routingEngine);
     const routingResult = await routingService.route({
         mode,
+        engine: routingEngine,
         points: { type: 'FeatureCollection', features: [origin, destination] },
         withAlternatives: routingAttributes?.withAlternatives || false
     });

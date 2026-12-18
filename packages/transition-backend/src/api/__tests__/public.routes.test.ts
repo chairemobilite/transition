@@ -652,6 +652,19 @@ describe('Testing API endpoints', () => {
 
         const mockedCalculateAccessibilityMap = calculateAccessibilityMap as jest.MockedFunction<typeof calculateAccessibilityMap>;
 
+        test('POST /api/v1/accessibility rejects unsupported polygon calculation method', async () => {
+            const response = await request(app)
+                .post('/api/v1/accessibility')
+                .send({
+                    locationGeojson: { type: 'Feature', geometry: { type: 'Point', coordinates: [-73.567, 45.501] } },
+                    polygonCalculationMethod: 'bogus'
+                });
+
+            expect(response.status).toStrictEqual(400);
+            expect(response.text).toContain('PolygonCalculationMethodIsInvalid');
+            expect(calculateAccessibilityMap).not.toHaveBeenCalled();
+        });
+
         const resultByNode = {
             type: 'nodes' as const,
             nodes: [{
@@ -696,7 +709,8 @@ describe('Testing API endpoints', () => {
                     walkingSpeedMps: 5.0 / 3.6,
                     scenarioId,
                     calculatePois: false,
-                    calculatePopulation: false
+                    calculatePopulation: false,
+                    polygonCalculationMethod: 'buffer'
                 }
             };
 
@@ -745,7 +759,8 @@ describe('Testing API endpoints', () => {
                     walkingSpeedMps: 5.0 / 3.6,
                     scenarioId,
                     calculatePois: false,
-                    calculatePopulation: false
+                    calculatePopulation: false,
+                    polygonCalculationMethod: 'buffer'
                 }
             };
 
@@ -833,7 +848,8 @@ describe('Testing API endpoints', () => {
                     walkingSpeedMps: 5.0 / 3.6,
                     scenarioId,
                     calculatePois: calculatePoisAndPopulation,
-                    calculatePopulation: calculatePoisAndPopulation
+                    calculatePopulation: calculatePoisAndPopulation,
+                    polygonCalculationMethod: 'buffer'
                 }
             };
 

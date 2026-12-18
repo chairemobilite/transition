@@ -5,7 +5,7 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { _isBlank } from 'chaire-lib-common/lib/utils/LodashExtensions';
 import type { TransferableNodes } from 'transition-common/lib/services/nodes/Node';
 import type TransitNode from 'transition-common/lib/services/nodes/Node';
@@ -47,7 +47,7 @@ const getTransferableNodeOsrm = async (
         walkingDistancesMeters: []
     };
 
-    const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+    const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
     const routingResultJson =
         direction === 'from'
             ? await routingService.tableFrom({
@@ -66,8 +66,13 @@ const getTransferableNodeOsrm = async (
     for (let i = 0, count = nodesInBirdRadius.length; i < count; i++) {
         const nodeInBirdRadius = nodesInBirdRadius[i];
         const travelTimeSeconds = durations[i];
-        if (!_isBlank(travelTimeSeconds) && travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds) {
-            const distanceMeters = distances[i];
+        const distanceMeters = distances[i];
+        if (
+            travelTimeSeconds !== null &&
+            distanceMeters !== null &&
+            !_isBlank(travelTimeSeconds) &&
+            travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds
+        ) {
             if (nodeInBirdRadius.distance <= distanceMeters + 100) {
                 // osrm will calculate and give very short durations and distances when the nearest network osm node is very far (out of routing network), so we make sure not to keep these.
                 transferableNodes.nodesIds.push(nodeInBirdRadius.id);

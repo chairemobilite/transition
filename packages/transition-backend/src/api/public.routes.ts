@@ -11,7 +11,8 @@ import transitObjectDataHandlers from '../services/transitObjects/TransitObjects
 import type { RoutingOrTransitMode } from 'chaire-lib-common/lib/config/routingModes';
 import osrmProcessManager from 'chaire-lib-backend/lib/utils/processManagers/OSRMProcessManager';
 import TransitAccessibilityMapRouting, {
-    type AccessibilityMapAttributes
+    type AccessibilityMapAttributes,
+    isAccessibilityPolygonCalculationMethod
 } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapRouting';
 import type { TransitRoutingAttributes } from 'transition-common/lib/services/transitRouting/TransitRouting';
 import {
@@ -292,6 +293,14 @@ export default function (app: express.Express, passport: PassportStatic) {
         try {
             if (!calculationAttributes.locationGeojson) {
                 const message = 'There should be a valid location';
+                return res.status(400).send(message);
+            }
+            if (
+                calculationAttributes.polygonCalculationMethod !== undefined &&
+                !isAccessibilityPolygonCalculationMethod(calculationAttributes.polygonCalculationMethod)
+            ) {
+                const message =
+                    'Validation failed for routing attributes:\nPolygonCalculationMethodIsInvalid';
                 return res.status(400).send(message);
             }
             const attributes = getAttributesOrDefault(calculationAttributes);
