@@ -8,9 +8,8 @@ import fs from 'fs';
 import { unparse } from 'papaparse';
 
 import { gtfsFiles } from 'transition-common/lib/services/gtfs/GtfsFiles';
-import type Node from 'transition-common/lib/services/nodes/Node';
+import Node from 'transition-common/lib/services/nodes/Node';
 import dbQueries from '../../models/db/transitNodes.db.queries';
-import NodeCollection from 'transition-common/lib/services/nodes/NodeCollection';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
 import { fileManager } from 'chaire-lib-backend/lib/utils/filesystem/fileManager';
 import type { GtfsStop } from 'transition-common/lib/services/gtfs/GtfsImportTypes';
@@ -29,7 +28,7 @@ const objectToGtfs = (node: Node, includeCustomFields = false): GtfsStop => {
         location_type: 0, // 0: stop or platform, 1: station, 2: entrance/exit, 3: generic node in a station, 4: boarding area, TODO: specify that?
         parent_station: undefined, // TODO: waiting for station implementation, TODO: see https://developers.google.com/transit/gtfs/reference#stopstxt for more info on implementation
         stop_timezone: attributes.data.gtfs?.stop_timezone, // optional
-        wheelchair_boarding: attributes.data.gtfs?.wheelchair_boarding, // optional, TODO: implement this field in Transition
+        wheelchair_boarding: attributes.data.gtfs?.wheelchair_boarding, // optional
         level_id: undefined, // optional, TODO: implement?
         platform_code: undefined // optional, TODO: implement platform id?
     };
@@ -52,18 +51,17 @@ export const exportStop = async (
     const stopStream = fs.createWriteStream(filePath);
 
     // Fetch the nodes collection
-    const nodes = await dbQueries.geojsonCollection();
-    const nodeCollection = new NodeCollection([], {}, undefined);
-    nodeCollection.loadFromCollection(nodes.features);
+    const nodes = await dbQueries.collection({ nodeIds });
+    const nodesById = new Map(nodes.map((node) => [node.id, node] as const));
 
     try {
         const gtfsStops = nodeIds.map((nodeId) => {
-            const nodeGeojson = nodeCollection.getById(nodeId);
-            if (!nodeGeojson) {
+            const nodeAttributes = nodesById.get(nodeId);
+            if (!nodeAttributes) {
                 throw new TrError(`Unknow node for GTFS export ${nodeId}`, 'GTFSEXP0003');
             }
             const gtfsStop = objectToGtfs(
-                nodeCollection.newObject(nodeGeojson),
+                new Node(nodeAttributes, false),
                 options.includeTransitionFields || false
             );
             return gtfsStop;

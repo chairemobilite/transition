@@ -7,6 +7,12 @@
         "Name": "Nom",
         "Code": "Code",
         "Description": "Description",
+        "WheelchairBoarding": "Embarquement en fauteuil roulant",
+        "wheelchairBoarding": {
+            "0": "Aucune information sur l'accessibilité",
+            "1": "Le noeud d'arrêt est accessible en fauteuil roulant sur certains véhicules",
+            "2": "L'embarquement en fauteuil roulant est impossible"
+        },
         "InternalId": "ID interne",
         "Longitude": "Longitude",
         "Latitude": "Latitude",

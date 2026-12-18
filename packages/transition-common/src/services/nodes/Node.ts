@@ -63,6 +63,7 @@ export interface NodeAttributes extends GenericPlaceAttributes {
         accessiblePlaces?: { [key in RoutingMode]?: AccessiblePlacesPerTravelTime };
         accessibleResidentialEntrances?: { [key in RoutingMode]?: AccessibleResidentialEntrancesPerTravelTime };
         stops?: StopAttributes[];
+        gtfs?: Partial<GtfsTypes.Stop>;
         canBeUsedAsTerminal?: boolean;
         [key: string]: any;
     };
@@ -81,6 +82,7 @@ export interface StopAttributes extends GenericPlaceAttributes {
             zone_id?: string;
             location_type: GtfsTypes.LocationType;
             parent_station?: string;
+            wheelchair_boarding?: GtfsTypes.WheelchairBoardingType | '';
         };
         // TODO Document weight and relativeWeight
         weight?: number;
