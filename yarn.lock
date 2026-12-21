@@ -6199,7 +6199,7 @@ __metadata:
     jest-fetch-mock: "npm:^3.0.3"
     kdbush: "npm:^4.1.0"
     lodash: "npm:^4.18.1"
-    papaparse: "npm:^5.5.3"
+    papaparse: "npm:^5.7.1"
     pbf: "npm:^5.1.2"
     prettier: "npm:^3.9.10"
     random: "npm:^5.4.1"
@@ -6253,7 +6253,7 @@ __metadata:
     maplibre-gl: "npm:^6.14.0"
     mockdate: "npm:^3.0.5"
     moment: "npm:^2.31.0"
-    papaparse: "npm:^5.5.3"
+    papaparse: "npm:^5.7.1"
     prettier: "npm:^3.9.10"
     react: "npm:^19.2.3"
     react-collapsible: "npm:^2.10.0"
@@ -11024,10 +11024,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"papaparse@npm:^5.5.3":
-  version: 5.5.3
-  resolution: "papaparse@npm:5.5.3"
-  checksum: 10c0/623aae6a35703308fd5a39d616fb3837231ebc70697346355ea508154d3f24df75b6554b736afc1924192205518a5db14e75f5e1cf35d154326050a37cdd9447
+"papaparse@npm:^5.7.1":
+  version: 5.7.1
+  resolution: "papaparse@npm:5.7.1"
+  checksum: 10c0/623319ba95fb35b3d1b105810649545e2e615b842c4ed2fb76217640a0e3343f51ef09163b32bff8df9f47efaa7e528457773da5b434fbf95beee742f3854a1b
   languageName: node
   linkType: hard
 
@@ -13628,7 +13628,7 @@ __metadata:
     morgan: "npm:^1.12.1"
     node-stream-zip: "npm:^1.15.0"
     p-queue: "npm:^6.6.2"
-    papaparse: "npm:^5.5.3"
+    papaparse: "npm:^5.7.1"
     passport: "npm:^0.7.0"
     pbf: "npm:^5.1.2"
     prettier: "npm:^3.9.10"
@@ -13721,7 +13721,7 @@ __metadata:
     lodash: "npm:^4.18.1"
     maplibre-gl: "npm:^6.14.0"
     moment: "npm:^2.31.0"
-    papaparse: "npm:^5.5.3"
+    papaparse: "npm:^5.7.1"
     prettier: "npm:^3.9.10"
     rc-menu: "npm:^9.16.1"
     react: "npm:^19.2.3"
