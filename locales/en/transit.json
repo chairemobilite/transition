@@ -504,6 +504,8 @@
         "SmoothPath": "Smooth path (Chaikin's algorithm)",
         "ShowCurveSegmentsLayer": "Show speed-restricted curve segments on map",
         "ShowCurveSegmentsLayerHelp": "Highlights path sections where the curve radius limits the maximum speed (shown in orange on the map).",
+        "ApplyRailCurveSpeedLimits": "Slow down in curves",
+        "ApplyRailCurveSpeedLimitsHelp": "Reduces the speed in the curves whose radius limits the maximum speed, in the segment travel times. Applies to the segments calculated from now on: recalculate the route to apply it to the whole path.",
         "warningFromGtfs": "Warning! This transit path was imported from a GTFS. Recomputing its path could change the geography and timings.",
         "EditSegmentTimesByPeriod": "Edit segment travel times by period",
         "SegmentTimesByPeriod": "Segment travel times by period",

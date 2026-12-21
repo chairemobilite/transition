@@ -11,6 +11,14 @@ export type TimeAndDistance = {
     travelTimeSeconds: number;
 };
 
+/** Travel times of a segment between two consecutive nodes of a path, without the dwell times. */
+export type SegmentDuration = {
+    /** Travel time including acceleration and deceleration phases at each stop */
+    calculatedSegmentDurationSeconds: number;
+    /** Travel time at constant speed without acceleration/deceleration, as if the vehicle did not stop */
+    noDwellTimeDurationSeconds: number;
+};
+
 /**
  * Describes a node change on a path: whether a node was inserted or removed, and at which index.
  * Used to remap segment indices when preserving travel times after a node edit.

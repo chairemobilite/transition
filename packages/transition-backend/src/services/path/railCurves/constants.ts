@@ -130,3 +130,15 @@ export function calculateStraightThreshold(runningSpeedKmH: number, mode: RailMo
     const thresholdMeters = Math.round((runningSpeedKmH / RAIL_CURVE_SPEED_COEFFICIENTS_BY_MODE[mode]) ** 2);
     return Math.min(thresholdMeters, MAX_REPORTED_RADIUS_METERS);
 }
+
+/**
+ * Calculates the maximum speed allowed by a curve, with the formula
+ * V = coefficient * sqrt(R), see `RAIL_CURVE_SPEED_COEFFICIENTS_BY_MODE`.
+ *
+ * @param {number} radiusMeters Radius of the curve, in meters
+ * @param {RailMode} mode Rail mode (selects the speed coefficient)
+ * @returns {number} Maximum speed in km/h
+ */
+export function calculateMaxSpeedFromRadius(radiusMeters: number, mode: RailMode): number {
+    return RAIL_CURVE_SPEED_COEFFICIENTS_BY_MODE[mode] * Math.sqrt(radiusMeters);
+}

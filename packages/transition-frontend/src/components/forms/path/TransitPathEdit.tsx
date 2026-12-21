@@ -842,6 +842,24 @@ class TransitPathEdit extends SaveableObjectForm<Path, PathFormProps, PathFormSt
                                     </p>
                                 </div>
                             )}
+                            {isRailMode(mode) && pathRoutingEngine !== 'engine' && (
+                                <div className="apptr__form-input-container">
+                                    <InputCheckboxBoolean
+                                        id={`formFieldTransitPathEditApplyRailCurveSpeedLimits${pathId}`}
+                                        disabled={isFrozen}
+                                        label={this.props.t('transit:transitPath:ApplyRailCurveSpeedLimits')}
+                                        isChecked={pathData.applyRailCurveSpeedLimits || false}
+                                        onValueChange={(e) =>
+                                            this.onValueChange('data.applyRailCurveSpeedLimits', {
+                                                value: e.target.value
+                                            })
+                                        }
+                                    />
+                                    <p className="_small _pale _no-margin">
+                                        {this.props.t('transit:transitPath:ApplyRailCurveSpeedLimitsHelp')}
+                                    </p>
+                                </div>
+                            )}
                             {pathRoutingEngine === 'engine' && (
                                 <div className="apptr__form-input-container">
                                     <InputWrapper
