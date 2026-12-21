@@ -7,6 +7,12 @@
         "Name": "Name",
         "Code": "Code",
         "Description": "Description",
+        "WheelchairBoarding": "Wheelchair boarding",
+        "wheelchairBoarding": {
+            "0": "No accessibility information",
+            "1": "Wheelchair boarding is possible on some vehicles",
+            "2": "Wheelchair boarding is not possible"
+        },
         "InternalId": "Internal ID",
         "Longitude": "Longitude",
         "Latitude": "Latitude",

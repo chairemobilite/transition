@@ -5,6 +5,7 @@
  * License text available at https://opensource.org/licenses/MIT
  */
 import PQueue from 'p-queue';
+import { WheelchairBoardingType } from 'gtfs-types';
 import type * as GtfsTypes from 'gtfs-types';
 
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
@@ -52,9 +53,7 @@ export class StopImporter implements GtfsObjectPreparator<StopImportData> {
                     stop_lat: parseFloat(stop_lat),
                     stop_lon: parseFloat(stop_lon),
                     location_type: location_type ? (parseInt(location_type) as GtfsTypes.LocationType) : 0,
-                    wheelchair_boarding: wheelchair_boarding
-                        ? (parseInt(wheelchair_boarding) as GtfsTypes.WheelchairBoardingType)
-                        : 0,
+                    wheelchair_boarding: parseWheelchairBoarding(wheelchair_boarding),
                     ...rest
                 };
                 if (data.tr_node_color) {
@@ -188,7 +187,11 @@ export class StopImporter implements GtfsObjectPreparator<StopImportData> {
     }
 
     private gtfsToNodeAttributes(gtfsObject: GtfsStop, defaultNodesColor?: string): Partial<NodeAttributes> {
-        const data: any = {};
+        const data: NodeAttributes['data'] = {
+            gtfs: {
+                wheelchair_boarding: gtfsObject.wheelchair_boarding
+            }
+        };
         const nodeAttributes: Partial<NodeAttributes> = {
             code: gtfsObject.stop_code || gtfsObject.stop_id,
             name: gtfsObject.stop_name || gtfsObject.stop_id,
@@ -224,7 +227,8 @@ export class StopImporter implements GtfsObjectPreparator<StopImportData> {
             stop_desc: gtfsObject.stop_desc,
             zone_id: gtfsObject.zone_id,
             location_type: gtfsObject.location_type,
-            parent_station: gtfsObject.parent_station
+            parent_station: gtfsObject.parent_station,
+            wheelchair_boarding: gtfsObject.wheelchair_boarding
         };
         // Remove undefined attributes from gtfs
         Object.keys(gtfs).forEach((key) => {
@@ -264,6 +268,9 @@ export class StopImporter implements GtfsObjectPreparator<StopImportData> {
             existingNode = this._existingNodes.newObject(existingAttributes, false);
         }
         existingNode.addStop(this.gtfsToStopAttributes(stopData.stop), { updateCentroid: existingNode.isNew() });
+        if (existingNode.attributes.data.gtfs?.wheelchair_boarding === undefined) {
+            existingNode.setData('gtfs.wheelchair_boarding', stopData.stop.wheelchair_boarding);
+        }
         if (existingNode.isNew()) {
             this._existingNodes.updateSpatialIndex();
         }
@@ -271,5 +278,16 @@ export class StopImporter implements GtfsObjectPreparator<StopImportData> {
         return existingNode;
     }
 }
+
+const parseWheelchairBoarding = (value?: string): GtfsTypes.WheelchairBoardingType => {
+    switch (value) {
+    case '1':
+        return WheelchairBoardingType.ACCESSIBLE;
+    case '2':
+        return WheelchairBoardingType.NOT_ACCESSIBLE;
+    default:
+        return WheelchairBoardingType.UNKNOWN_OR_INHERIT;
+    }
+};
 
 export default StopImporter;

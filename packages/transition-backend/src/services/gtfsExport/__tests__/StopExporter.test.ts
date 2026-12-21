@@ -8,7 +8,6 @@ import { createWriteStream } from 'fs';
 import { v4 as uuidV4 } from 'uuid';
 
 import { exportStop } from '../StopExporter';
-import Node from 'transition-common/lib/services/path/Path';
 
 jest.mock('fs', () => {
     // Require the original module to not be mocked...
@@ -62,7 +61,8 @@ const nodeAttributes1 = {
     id: uuidV4(),
     name: 'Node1',
     data: {
-        variables: {}
+        variables: {},
+        gtfs: { wheelchair_boarding: 1 }
     },
     geography: { type: 'Point' as const, coordinates: [-73, 45] },
     station_id: 'abdefg',
@@ -76,6 +76,9 @@ const nodeAttributes1 = {
 const nodeAttributes2= {
     id: uuidV4(),
     name: 'Node2',
+    data: {
+        gtfs: { wheelchair_boarding: 2 }
+    },
     geography: { type: 'Point' as const, coordinates: [-74, 46] },
     description: 'Node description, with data',
     station_id: 'abdefg',
@@ -87,13 +90,10 @@ const nodeAttributes2= {
     default_dwell_time_seconds: 60
 };
 
-const node1 = new Node(nodeAttributes1, false);
-const node2 = new Node(nodeAttributes2, false);
-
 jest.mock('../../../models/db/transitNodes.db.queries', () => {
     return {
-        geojsonCollection: jest.fn().mockImplementation(async () => {
-            return { type: 'FeatureCollection', features: [node1.toGeojson(), node2.toGeojson()] };
+        collection: jest.fn().mockImplementation(async () => {
+            return [nodeAttributes1, nodeAttributes2];
         })
     };
 });
@@ -109,7 +109,7 @@ test('Test exporting one node', async () => {
     expect(mockWriteStream.write).toHaveBeenCalledTimes(1);
     expect(mockWriteStream.write).toHaveBeenLastCalledWith([
         '"stop_id","stop_code","stop_name","stop_desc","stop_lat","stop_lon","zone_id","stop_url","location_type","parent_station","stop_timezone","wheelchair_boarding","level_id","platform_code"',
-        `"${nodeAttributes1.id}","${nodeAttributes1.code}","${nodeAttributes1.name}",,${nodeAttributes1.geography.coordinates[1]},${nodeAttributes1.geography.coordinates[0]},,,0,,,,,`
+        `"${nodeAttributes1.id}","${nodeAttributes1.code}","${nodeAttributes1.name}",,${nodeAttributes1.geography.coordinates[1]},${nodeAttributes1.geography.coordinates[0]},,,0,,,1,,`
     ].join('\n'));
     expect(mockWriteStream.end).toHaveBeenCalledTimes(1);
     expect(mockCreateStream).toHaveBeenCalledWith(expect.stringContaining('test/stops.txt'));
@@ -121,7 +121,7 @@ test('Test exporting a node with additional fields', async () => {
     expect(mockWriteStream.write).toHaveBeenCalledTimes(1);
     expect(mockWriteStream.write).toHaveBeenLastCalledWith([
         '"stop_id","stop_code","stop_name","stop_desc","stop_lat","stop_lon","zone_id","stop_url","location_type","parent_station","stop_timezone","wheelchair_boarding","level_id","platform_code","tr_node_color","tr_routing_radius_meters","tr_default_dwell_time_seconds","tr_can_be_used_as_terminal"',
-        `"${nodeAttributes2.id}","${nodeAttributes2.code}","${nodeAttributes2.name}","${nodeAttributes2.description}",${nodeAttributes2.geography.coordinates[1]},${nodeAttributes2.geography.coordinates[0]},,,0,,,,,,"${nodeAttributes2.color}",${nodeAttributes2.routing_radius_meters},${nodeAttributes2.default_dwell_time_seconds},`
+        `"${nodeAttributes2.id}","${nodeAttributes2.code}","${nodeAttributes2.name}","${nodeAttributes2.description}",${nodeAttributes2.geography.coordinates[1]},${nodeAttributes2.geography.coordinates[0]},,,0,,,2,,,"${nodeAttributes2.color}",${nodeAttributes2.routing_radius_meters},${nodeAttributes2.default_dwell_time_seconds},`
     ].join('\n'));
     expect(mockWriteStream.end).toHaveBeenCalledTimes(1);
     expect(mockCreateStream).toHaveBeenCalledWith(expect.stringContaining('test/stops.txt'));
@@ -133,8 +133,8 @@ test('Test exporting multiple stops', async () => {
     expect(mockWriteStream.write).toHaveBeenCalledTimes(1);
     expect(mockWriteStream.write).toHaveBeenLastCalledWith([
         '"stop_id","stop_code","stop_name","stop_desc","stop_lat","stop_lon","zone_id","stop_url","location_type","parent_station","stop_timezone","wheelchair_boarding","level_id","platform_code"',
-        `"${nodeAttributes1.id}","${nodeAttributes1.code}","${nodeAttributes1.name}",,${nodeAttributes1.geography.coordinates[1]},${nodeAttributes1.geography.coordinates[0]},,,0,,,,,`,
-        `"${nodeAttributes2.id}","${nodeAttributes2.code}","${nodeAttributes2.name}","${nodeAttributes2.description}",${nodeAttributes2.geography.coordinates[1]},${nodeAttributes2.geography.coordinates[0]},,,0,,,,,`
+        `"${nodeAttributes1.id}","${nodeAttributes1.code}","${nodeAttributes1.name}",,${nodeAttributes1.geography.coordinates[1]},${nodeAttributes1.geography.coordinates[0]},,,0,,,1,,`,
+        `"${nodeAttributes2.id}","${nodeAttributes2.code}","${nodeAttributes2.name}","${nodeAttributes2.description}",${nodeAttributes2.geography.coordinates[1]},${nodeAttributes2.geography.coordinates[0]},,,0,,,2,,`
     ].join('\n'));
     expect(mockWriteStream.end).toHaveBeenCalledTimes(1);
     expect(mockCreateStream).toHaveBeenCalledWith(expect.stringContaining('test/stops.txt'));
