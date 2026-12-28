@@ -6,7 +6,7 @@
  */
 import { v4 as uuidV4 } from 'uuid';
 import _cloneDeep from 'lodash/cloneDeep';
-import Path, { PathAttributes } from '../Path';
+import Path, { PathAttributes, PeriodSegmentData } from '../Path';
 import { TimeAndDistance } from '../PathTypes';
 
 const defaultLineId = uuidV4();
@@ -217,6 +217,34 @@ export const getPathObjectWithData = ({
     return path;
 };
 
+// Period data with layover, for period time calculations
+type PeriodWithLayover = PeriodSegmentData & { layoverTimeSeconds: number }
+const multiplyPeriodData = (originalPeriodData: PeriodWithLayover, travelTimeMultiplier: number): PeriodSegmentData & { operatingTimeWithLayoverTimeSeconds: number } => {
+    const {
+        segments,
+        dwellTimeSeconds,
+        travelTimeWithoutDwellTimesSeconds,
+        layoverTimeSeconds
+    } = originalPeriodData;
+    const modifiedSegments = segments!.map((segment) => ({
+            distanceMeters: segment.distanceMeters,
+            travelTimeSeconds: segment.travelTimeSeconds * travelTimeMultiplier
+        }))
+    const newTravelTimeWithoutDwellTimesSeconds = travelTimeWithoutDwellTimesSeconds * travelTimeMultiplier;
+    const totalDwellTime = dwellTimeSeconds.reduce((sum, dwellTime) => sum + dwellTime, 0);
+    const totalDistance = segments!.reduce((sum, segment) => sum + (segment.distanceMeters || 0), 0);
+    // These are unit tests, it does not have to be exact, just there with semi-realistic values, so we cut corners
+    return {
+        segments: modifiedSegments,
+        dwellTimeSeconds: dwellTimeSeconds,
+        travelTimeWithoutDwellTimesSeconds: newTravelTimeWithoutDwellTimesSeconds,
+        operatingTimeWithoutLayoverTimeSeconds: newTravelTimeWithoutDwellTimesSeconds + totalDwellTime,
+        averageSpeedWithoutDwellTimesMetersPerSecond: newTravelTimeWithoutDwellTimesSeconds / totalDistance,
+        operatingSpeedMetersPerSecond: newTravelTimeWithoutDwellTimesSeconds + totalDwellTime / totalDistance,
+        operatingTimeWithLayoverTimeSeconds: newTravelTimeWithoutDwellTimesSeconds + totalDwellTime + layoverTimeSeconds
+    }
+}
+
 export const getPathObject = ({
     lineId = defaultLineId,
     pathCollection,
@@ -232,10 +260,10 @@ export const getPathObject = ({
     if (travelTimeMultiplier !== 1) {
         // Multiply by the multiplier the segment's travel times, travelTimeWithoutDwellTimesSeconds, and update the opeartingTimeWithoutLayerTimeSeconds and operatingTimeWithLayoverTimeSeconds
         if (attributes.data.segments && attributes.data.travelTimeWithoutDwellTimesSeconds !== undefined) {
-            attributes.data.segments.forEach((segment: TimeAndDistance) => segment.travelTimeSeconds *= travelTimeMultiplier)
-            attributes.data.travelTimeWithoutDwellTimesSeconds *= travelTimeMultiplier;
-            attributes.data.operatingTimeWithoutLayoverTimeSeconds = attributes.data.travelTimeWithoutDwellTimesSeconds + attributes.data.totalDwellTimeSeconds;
-            attributes.data.operatingTimeWithLayoverTimeSeconds = attributes.data.operatingTimeWithoutLayoverTimeSeconds + attributes.data.layoverTimeSeconds;
+            attributes.data = {
+                ...attributes.data,
+                ...multiplyPeriodData(attributes.data as PeriodWithLayover, travelTimeMultiplier)
+            }
         }
     }
 
@@ -243,3 +271,24 @@ export const getPathObject = ({
     pathCollection.add(path);
     return path;
 };
+
+/**
+ * Adds a time variant in the path
+ *
+ * @param path The path to which to add the time variant
+ * @param variantData Parameters for this time variant.
+ *
+ * FIXME As the path is refactored, the variantData will change. It reflects the
+ * current state of the variant development
+ */
+export const addTimeVariantFor = (path: Path, variantData: { serviceId: string, periodData: { periodShortname: string, travelTimeMultiplier: number }[] }): { [periodShortname: string]: PeriodSegmentData; } => {
+    const segmentDataForService: { [periodShortname: string]: PeriodSegmentData; } = {};
+    for (const periodData of variantData.periodData) {
+        // These are unit tests, it does not have to be exact, just there with semi-realistic values, so we cut corners
+        segmentDataForService[periodData.periodShortname] = multiplyPeriodData(path.attributes.data as PeriodWithLayover, periodData.travelTimeMultiplier);
+    }
+    const pathSegmentByServices = path.attributes.data.segmentsByServiceAndPeriod || {};
+    pathSegmentByServices[variantData.serviceId] = segmentDataForService;
+    path.attributes.data.segmentsByServiceAndPeriod = pathSegmentByServices;
+    return segmentDataForService;
+}

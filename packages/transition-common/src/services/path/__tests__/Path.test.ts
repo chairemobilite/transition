@@ -17,9 +17,10 @@ import each from 'jest-each';
 import Path from '../Path';
 import Node from '../../nodes/Node';
 import NodeCollection from '../../nodes/NodeCollection';
-import { getPathAttributesWithData } from './PathData';
+import { addTimeVariantFor, getPathAttributesWithData, getPathObject } from './PathData';
 import updatePathGeography from '../PathGeographyUtils';
 import TrError from 'chaire-lib-common/lib/utils/TrError';
+import PathCollection from '../PathCollection';
 
 jest.mock('../PathGeographyUtils', () => jest.fn().mockImplementation(async (path) => {
     // Just do a line string with nodes and waypoints
@@ -840,5 +841,87 @@ describe('Segment geojson', () => {
                 coordinates: [basePoint, [basePoint[0] - 0.0001, basePoint[1] + 0.0001], [basePoint[0] - 0.0002, basePoint[1]]]
             }
         });
+    });
+});
+
+describe('getPeriodSegmentDataForService', () => {
+    const serviceId = uuidV4();
+    const periodShortname = 'existingPeriod';
+    const pathCollection = new PathCollection([], {});
+
+    const defaultPath = getPathObject({ pathCollection }, 'smallReal');
+    const pathWithVariants = getPathObject({ pathCollection }, 'smallReal');
+    addTimeVariantFor(pathWithVariants, {
+        serviceId: serviceId,
+        periodData: [{
+            periodShortname: periodShortname,
+            travelTimeMultiplier: 5
+        }]
+    });
+
+    test.each([
+        {
+            description: 'No variant by service for path',
+            path: defaultPath,
+            requestedServiceId: uuidV4(),
+            period: periodShortname
+        }, {
+            description: 'Variant by service, but not for this service',
+            path: pathWithVariants,
+            requestedServiceId: uuidV4(),
+            period: periodShortname
+        }, {
+            description: 'Variant by service, but not for the period',
+            path: pathWithVariants,
+            requestedServiceId: serviceId,
+            period: 'unknownPeriod'
+        }
+    ])('$description', ({ path, requestedServiceId = serviceId, period = periodShortname }) => {
+        const {
+            segments,
+            dwellTimeSeconds,
+            travelTimeWithoutDwellTimesSeconds,
+            operatingTimeWithoutLayoverTimeSeconds,
+            averageSpeedWithoutDwellTimesMetersPerSecond,
+            operatingSpeedMetersPerSecond,
+            operatingTimeWithLayoverTimeSeconds
+        } = path.attributes.data;
+        const segmentData = path.getPeriodSegmentDataForService(requestedServiceId, period);
+        expect(segmentData).toEqual({
+            segments,
+            dwellTimeSeconds,
+            travelTimeWithoutDwellTimesSeconds,
+            operatingTimeWithoutLayoverTimeSeconds,
+            averageSpeedWithoutDwellTimesMetersPerSecond,
+            operatingSpeedMetersPerSecond,
+            operatingTimeWithLayoverTimeSeconds
+        });
+    });
+
+    test('Variant by service, with service and period data', () => {
+        const {
+            segments,
+            dwellTimeSeconds,
+            travelTimeWithoutDwellTimesSeconds,
+            operatingTimeWithoutLayoverTimeSeconds,
+            averageSpeedWithoutDwellTimesMetersPerSecond,
+            operatingSpeedMetersPerSecond
+        } = pathWithVariants.attributes.data.segmentsByServiceAndPeriod![serviceId][periodShortname];
+        const segmentData = pathWithVariants.getPeriodSegmentDataForService(serviceId, periodShortname);
+        expect(segmentData).toEqual({
+            segments,
+            dwellTimeSeconds,
+            travelTimeWithoutDwellTimesSeconds,
+            operatingTimeWithoutLayoverTimeSeconds,
+            averageSpeedWithoutDwellTimesMetersPerSecond,
+            operatingSpeedMetersPerSecond,
+            operatingTimeWithLayoverTimeSeconds: operatingTimeWithoutLayoverTimeSeconds + pathWithVariants.attributes.data.layoverTimeSeconds!
+        });
+    });
+
+    test('No data for path', () => {
+        const path = getPathObject({ pathCollection }, 'smallReal');
+        path.attributes.data = { nodeTypes: [], waypointTypes: [], waypoints: [] };
+        expect(() => path.getPeriodSegmentDataForService(serviceId, periodShortname)).toThrow(Error);
     });
 });
