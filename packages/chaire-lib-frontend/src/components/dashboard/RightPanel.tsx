@@ -11,11 +11,12 @@ import type {
     LayoutSectionProps,
     PanelSectionProps
 } from '../../services/dashboard/DashboardContribution';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import ErrorBoundary from '../pageParts/ErrorBoundary';
 
 interface RightPanelProps extends LayoutSectionProps {
     // TODO This prop should be in a context or some other global scheme
-    availableRoutingModes: string[];
+    availableRoutingCapabilities: RoutingEngineCapabilities[];
     contributions: Contribution<PanelSectionProps>[];
 }
 
@@ -40,7 +41,7 @@ const RightPanel: React.FunctionComponent<RightPanelProps> = ({ contributions, .
                         parentRef: rightPanelRef as React.RefObject<HTMLDivElement>
                     })
                 ),
-        [props.activeSection, props.availableRoutingModes]
+        [props.activeSection, props.availableRoutingCapabilities]
     );
     // Reset ref scroll position when changing section
     React.useEffect(() => {

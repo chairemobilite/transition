@@ -62,7 +62,8 @@ class ServerConfig {
     getAllModesForEngine = (engine: string): string[] => {
         const modesForEngine: string[] = [];
         for (const modeName in config.routing) {
-            if (config.routing[modeName].engines[engine] !== undefined) {
+            const modeConfig = config.routing[modeName];
+            if (modeConfig && 'engines' in modeConfig && modeConfig.engines[engine] !== undefined) {
                 modesForEngine.push(modeName);
             }
         }

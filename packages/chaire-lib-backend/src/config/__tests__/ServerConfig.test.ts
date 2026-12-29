@@ -74,7 +74,7 @@ describe('get routing mode and engine configs', () => {
         ]);
     });
 
-    test('getAllModesForEngine, no mode uses engine', () => {
-        expect(ServerConfig.getAllModesForEngine('valhalla')).toEqual([]);
+    test('getAllModesForEngine, lists modes configured for engine', () => {
+        expect(ServerConfig.getAllModesForEngine('valhalla')).toEqual(['driving', 'cycling', 'walking']);
     });
 });

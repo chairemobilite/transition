@@ -8,6 +8,7 @@
 import type { RoutingOrTransitMode, RoutingMode } from '../../config/routingModes';
 import type { TransitRoutingResultData } from './TransitRoutingResult';
 import type { UnimodalRoutingResultData } from './RoutingResult';
+import type { RoutingEngine } from './RoutingService';
 
 // This file contains the types for routing functions, used by both frontend and backend
 
@@ -21,7 +22,7 @@ export type RoutingQueryAttributes = {
      * Engine to use for the routing calculation. If not provided, the default
      * will be used.
      */
-    engine?: string;
+    engine?: RoutingEngine;
     withAlternatives: boolean;
 };
 

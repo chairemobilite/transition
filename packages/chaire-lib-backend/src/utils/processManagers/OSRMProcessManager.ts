@@ -19,42 +19,43 @@ const getServiceName = function (mode: RoutingMode = 'walking', port: number | n
 
 const routingModeIsAvailable = async function (routingMode: RoutingMode): Promise<boolean> {
     const osrmModeConfig = ServerConfig.getRoutingEngineConfigForMode(routingMode, 'osrmRouting');
-    if (osrmModeConfig && osrmModeConfig.enabled === true && osrmModeConfig.autoStart !== true) {
-        // Assume that an external OSRM is always available
-        // TODO Do a "ping" check  on the service to be sure
-        return true;
-    }
-    const port = osrmModeConfig.port;
-
-    const serviceName = getServiceName(routingMode, port);
-
-    // Get PID and ensure we clean up DB on stale data
-    const pid = await ProcessManager.getServiceRunningPid(serviceName, true);
-    if (pid !== null) {
-        // DB has a valid PID
-        return true;
-    } else {
-        // DB has no PID, which means there's no service running
+    if (!osrmModeConfig) {
         return false;
     }
+    if (osrmModeConfig.enabled !== true) {
+        return false;
+    }
+    const port = osrmModeConfig.port;
+    if (port === null || port === undefined || port <= 0) {
+        return false;
+    }
+    const host = !_isBlank(osrmModeConfig.host) ? osrmModeConfig.host : '';
+    return new OSRMMode(routingMode, host, port).isAvailable();
 };
 
 const availableRoutingModes = async function (): Promise<RoutingMode[]> {
-    const availableRoutingModes: RoutingMode[] = [];
     const osrmServerModes = ServerConfig.getAllModesForEngine('osrmRouting');
-    for (const routingMode of osrmServerModes) {
-        if (!routingModes.includes(routingMode as RoutingMode)) {
-            console.log(`Mode ${routingMode} in osrmRouting preferences is not a routing mode, ignoring`);
-            continue;
-        }
+    const availabilityChecks = await Promise.all(
+        osrmServerModes.map(async (routingMode) => {
+            try {
+                if (!routingModes.includes(routingMode as RoutingMode)) {
+                    console.log(`Mode ${routingMode} in osrmRouting preferences is not a routing mode, ignoring`);
+                    return false;
+                }
 
-        //TODO consider doing the calls in a promise.all()
-        if (await routingModeIsAvailable(routingMode as RoutingMode)) {
-            availableRoutingModes.push(routingMode as RoutingMode);
-        }
-    }
+                return await routingModeIsAvailable(routingMode as RoutingMode);
+            } catch (error) {
+                console.warn(
+                    `OSRM availability probe failed for mode "${routingMode}"; treating it as unavailable`,
+                    error
+                );
+                return false;
+            }
+        })
+    );
+    const availableRoutingModes = osrmServerModes.filter((_routingMode, index) => availabilityChecks[index]);
     console.log('Number of Available Routing Modes: ' + availableRoutingModes.length);
-    return availableRoutingModes;
+    return availableRoutingModes as RoutingMode[];
 };
 
 function errorConfiguringMode(mode: RoutingMode, message: string) {

@@ -34,6 +34,7 @@ import ServiceCollection from 'transition-common/lib/services/service/ServiceCol
 import DataSourceCollection from 'chaire-lib-common/lib/services/dataSource/DataSourceCollection';
 import PlaceCollection from 'transition-common/lib/services/places/PlaceCollection';
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
+import type { RoutingEngineCapabilities } from 'chaire-lib-common/lib/services/routing/RoutingService';
 import ConfirmModal from 'chaire-lib-frontend/lib/components/modal/ConfirmModal';
 import { loadLayersAndCollections } from '../../services/dashboard/LayersAndCollectionsService';
 import type {
@@ -64,7 +65,7 @@ interface DashboardState {
     socketWasConnected: boolean;
     showFullSizePanel: boolean;
     unsavedChangesModalIsOpen: boolean;
-    availableRoutingModes: string[];
+    availableRoutingCapabilities: RoutingEngineCapabilities[];
 }
 
 /**
@@ -97,7 +98,7 @@ class Dashboard extends React.Component<DashboardProps, DashboardState> {
             activeSection,
             infoPanelPosition: 'right',
             unsavedChangesModalIsOpen: false,
-            availableRoutingModes: []
+            availableRoutingCapabilities: []
         };
 
         serviceLocator.addService('eventManager', new EventManager(new EventEmitter()));
@@ -252,12 +253,12 @@ class Dashboard extends React.Component<DashboardProps, DashboardState> {
             });
         }
 
-        // Get available osrm routing modes from server:
+        // Get available routing engine capabilities from the server:
         serviceLocator.socketEventManager.emit(
-            'service.osrmRouting.availableRoutingModes',
-            (availableRoutingModes: string[]) => {
+            'service.routing.availableRoutingModesAndCapabilities',
+            (availableRoutingCapabilities: RoutingEngineCapabilities[]) => {
                 this.setState({
-                    availableRoutingModes
+                    availableRoutingCapabilities
                 });
             }
         );
@@ -309,7 +310,7 @@ class Dashboard extends React.Component<DashboardProps, DashboardState> {
             <RightPanel
                 activeSection={this.state.activeSection}
                 contributions={this.contributions.rightPanel}
-                availableRoutingModes={this.state.availableRoutingModes}
+                availableRoutingCapabilities={this.state.availableRoutingCapabilities}
             />
         );
 

@@ -7,7 +7,7 @@
 import { pathGeographyUtils as PathGeographyUtils, default as updateGeography, PathGeographyResults } from '../PathGeographyUtils';
 import { TransitObjectStub, GenericCollectionStub } from '../../__tests__/TransitObjectStub';
 import Preferences from 'chaire-lib-common/lib/config/Preferences';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
 import { kphToMps } from 'chaire-lib-common/lib/utils/PhysicsUtils';
 jest.mock('../PathGeographyGenerator');

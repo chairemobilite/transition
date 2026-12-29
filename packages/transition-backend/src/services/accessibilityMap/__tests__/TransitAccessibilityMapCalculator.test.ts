@@ -18,7 +18,7 @@ import nodesDbQueries from '../../../models/db/transitNodes.db.queries';
 import placesDbQueries from '../../../models/db/places.db.queries';
 import censusDbQueries from '../../../models/db/census.db.queries';
 import { TransitAccessibilityMapWithPolygonResult } from 'transition-common/lib/services/accessibilityMap/TransitAccessibilityMapResult';
-import  { clipPolygon } from '../../../models/db/geometryUtils.db.queries';
+import { unionCircles } from '../../../models/db/geometryUtils.db.queries';
 
 const defaultAttributes = {
     locationGeojson: TestUtils.makePoint([-73, 45]),
@@ -63,9 +63,9 @@ jest.mock('chaire-lib-backend/lib/services/transitRouting/TransitRoutingService'
 const mockedAccessibilityMap = transitRoutingService.accessibleMap as jest.MockedFunction<typeof transitRoutingService.accessibleMap>;
 
 jest.mock('../../../models/db/geometryUtils.db.queries', () => ({
-    clipPolygon: jest.fn()
+    unionCircles: jest.fn()
 }));
-const mockedGeometryUtilsDbClipPolygon = clipPolygon as jest.MockedFunction<typeof clipPolygon>;
+const mockedGeometryUtilsDbUnionCircles = unionCircles as jest.MockedFunction<typeof unionCircles>;
 
 
 beforeEach(() => {
@@ -252,20 +252,22 @@ describe('Test accessibility map with results using PostGIS', () => {
         // Mock the PostGIS response with a simple polygon
         const mockPolygonCoordinates = [
             [
-                [-73.05, 45.05],
-                [-73.05, 44.95],
-                [-72.95, 44.95],
-                [-72.95, 45.05],
-                [-73.05, 45.05]
+                [
+                    [-73.05, 45.05],
+                    [-73.05, 44.95],
+                    [-72.95, 44.95],
+                    [-72.95, 45.05],
+                    [-73.05, 45.05]
+                ]
             ]
         ];
 
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValue(mockPolygonCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValue(mockPolygonCoordinates);
 
         const result: TransitAccessibilityMapWithPolygonResult = await TransitAccessibilityMapCalculator.calculateWithPolygons(attributes);
         const features = result.polygons.features;
         // Verify that PostGIS transaction was called
-        expect(mockedGeometryUtilsDbClipPolygon).toHaveBeenCalled();
+        expect(mockedGeometryUtilsDbUnionCircles).toHaveBeenCalled();
 
         // Verify nodes were queried
         expect(mockedNodesDbCollection).toHaveBeenCalledWith({
@@ -322,33 +324,37 @@ describe('Test accessibility map with results using PostGIS', () => {
         // Mock PostGIS responses for multiple polygons (900s and 600s)
         const largerPolygonCoordinates = [
             [
-                [-73.1, 45.1],
-                [-73.1, 44.9],
-                [-72.9, 44.9],
-                [-72.9, 45.1],
-                [-73.1, 45.1]
+                [
+                    [-73.1, 45.1],
+                    [-73.1, 44.9],
+                    [-72.9, 44.9],
+                    [-72.9, 45.1],
+                    [-73.1, 45.1]
+                ]
             ]
         ];
 
         const smallerPolygonCoordinates = [
             [
-                [-73.05, 45.05],
-                [-73.05, 44.95],
-                [-72.95, 44.95],
-                [-72.95, 45.05],
-                [-73.05, 45.05]
+                [
+                    [-73.05, 45.05],
+                    [-73.05, 44.95],
+                    [-72.95, 44.95],
+                    [-72.95, 45.05],
+                    [-73.05, 45.05]
+                ]
             ]
         ];
 
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValueOnce(largerPolygonCoordinates);
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValueOnce(smallerPolygonCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValueOnce(largerPolygonCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValueOnce(smallerPolygonCoordinates);
 
         const result: TransitAccessibilityMapWithPolygonResult = await TransitAccessibilityMapCalculator.calculateWithPolygons(attributes);
 
         // Should have 2 polygons (900s and 600s)
         expect(result.polygons.features).toHaveLength(2);
         // Verify that PostGIS was called twice (once for each duration)
-        expect(mockedGeometryUtilsDbClipPolygon).toHaveBeenCalledTimes(2);
+        expect(mockedGeometryUtilsDbUnionCircles).toHaveBeenCalledTimes(2);
         // Verify the larger polygon (1200s)
         expect(result.polygons.features[0].properties!.durationSeconds).toEqual(1200);
         expect(result.polygons.features[0].geometry.coordinates).toEqual(largerPolygonCoordinates);
@@ -425,15 +431,17 @@ describe('Test accessibility map with results using PostGIS', () => {
 
         const mockPolygonCoordinates = [
             [
-                [-73.05, 45.05],
-                [-73.05, 44.95],
-                [-72.95, 44.95],
-                [-72.95, 45.05],
-                [-73.05, 45.05]
+                [
+                    [-73.05, 45.05],
+                    [-73.05, 44.95],
+                    [-72.95, 44.95],
+                    [-72.95, 45.05],
+                    [-73.05, 45.05]
+                ]
             ]
         ];
 
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValue(mockPolygonCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValue(mockPolygonCoordinates);
 
         const result: TransitAccessibilityMapWithPolygonResult = await TransitAccessibilityMapCalculator.calculateWithPolygons(attributes);
 
@@ -444,7 +452,7 @@ describe('Test accessibility map with results using PostGIS', () => {
             nodeIds: expect.arrayContaining([node1.properties.id, node2.properties.id, node3.properties.id])
         });
         // Verify PostGIS transaction was called
-        expect(mockedGeometryUtilsDbClipPolygon).toHaveBeenCalled();
+        expect(mockedGeometryUtilsDbUnionCircles).toHaveBeenCalled();
         // Result should contain the polygon
         expect(result.polygons.features).toHaveLength(1);
     });
@@ -467,22 +475,24 @@ describe('Test accessibility map with results using PostGIS', () => {
         // Mock PostGIS response for origin circle only
         const originCircleCoordinates = [
             [
-                [-73.02, 45.02],
-                [-73.02, 44.98],
-                [-72.98, 44.98],
-                [-72.98, 45.02],
-                [-73.02, 45.02]
+                [
+                    [-73.02, 45.02],
+                    [-73.02, 44.98],
+                    [-72.98, 44.98],
+                    [-72.98, 45.02],
+                    [-73.02, 45.02]
+                ]
             ]
         ];
 
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValue(originCircleCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValue(originCircleCoordinates);
 
         const result: TransitAccessibilityMapWithPolygonResult = await TransitAccessibilityMapCalculator.calculateWithPolygons(attributes);
 
         // Should still have a polygon (just the origin circle)
         expect(result.polygons.features).toHaveLength(1);
         // Verify PostGIS was called even with no nodes
-        expect(mockedGeometryUtilsDbClipPolygon).toHaveBeenCalled();
+        expect(mockedGeometryUtilsDbUnionCircles).toHaveBeenCalled();
         // Nodes collection should be called with empty array
         expect(mockedNodesDbCollection).toHaveBeenCalledWith({ nodeIds: [] });
     });
@@ -510,7 +520,7 @@ describe('Test accessibility map with results using PostGIS', () => {
 
         // Mock a PostGIS error
         const mockError = new Error('PostGIS query failed');
-        mockedGeometryUtilsDbClipPolygon.mockRejectedValue(mockError);
+        mockedGeometryUtilsDbUnionCircles.mockRejectedValue(mockError);
 
         await expect(TransitAccessibilityMapCalculator.calculateWithPolygons(attributes))
             .rejects.toThrow('PostGIS query failed');
@@ -554,12 +564,12 @@ describe('Test accessibility map with results using PostGIS', () => {
 
         const mockPolygonCoordinates = [];
 
-        mockedGeometryUtilsDbClipPolygon.mockResolvedValue(mockPolygonCoordinates);
+        mockedGeometryUtilsDbUnionCircles.mockResolvedValue(mockPolygonCoordinates);
 
         await TransitAccessibilityMapCalculator.calculateWithPolygons(attributes);
         
-        // Verify clipPolygon was called with circles for nodes with remaining time
-        expect(mockedGeometryUtilsDbClipPolygon).toHaveBeenCalledWith(
+        // Verify unionCircles was called with circles for nodes with remaining time
+        expect(mockedGeometryUtilsDbUnionCircles).toHaveBeenCalledWith(
             expect.arrayContaining([
                 // Origin circle (900s * 1.5 m/s = 1350m = 1.35 km, but capped to 1000s * 1.5 = 1.5 km)
                 expect.objectContaining({

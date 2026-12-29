@@ -22,6 +22,7 @@ module.exports = {
 
     // @deprecated: Use the cacheAllScenarios in the 'routing.transit.engines.trRouting' configuration instead
     // trRoutingCacheAllScenarios: false,
+    // Valhalla is disabled in server defaults; enable it per mode only where needed.
     // Configuration for the trRouting services. Single is for the single calculation instance (from the UI and public API), while batch is for the batch calculation instance, for tasks
     // routing: {
     //   transit: {
@@ -54,19 +55,27 @@ module.exports = {
     //         host: null, // If set to null, localhost will be used. Ignored if autoStart set to true
     //         autoStart: true, // If true, a local instance of OSRM will be started
     //         enabled: true // If true, this mode will be configured, otherwise will be left out
+    //       },
+    //       valhalla: {
+    //         port: 8002,
+    //         host: null,
+    //         enabled: false,
+    //         costing: 'auto'
     //       }
     //     }
     //   },
     //   cycling: {
     //     defaultEngine: 'osrmRouting',
     //     engines: {
-    //       osrmRouting: { port: 8000, host: null, autoStart: true, enabled: true }
+    //       osrmRouting: { port: 8000, host: null, autoStart: true, enabled: true },
+    //       valhalla: { port: 8002, host: null, enabled: false, costing: 'bicycle' }
     //     }
     //   },
     //   walking: {
     //     defaultEngine: 'osrmRouting',
     //     engines: {
-    //       osrmRouting: { port: 5001, host: null, autoStart: true, enabled: true }
+    //       osrmRouting: { port: 5001, host: null, autoStart: true, enabled: true },
+    //       valhalla: { port: 8002, host: null, enabled: false, costing: 'pedestrian' }
     //     }
     //   },
     //   bus_suburb: {

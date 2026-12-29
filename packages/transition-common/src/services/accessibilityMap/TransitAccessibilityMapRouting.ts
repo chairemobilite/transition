@@ -22,6 +22,12 @@ export const MIN_WALKING_SPEED_KPH = 2.0;
 export const MAX_WALKING_SPEED_KPH = 10.0;
 const MIN_MAX_ACCESS_EGRESS_TRAVEL_TIME_MINUTES = 1;
 
+export type AccessibilityPolygonCalculationMethod = 'buffer' | 'isochrone';
+
+export const isAccessibilityPolygonCalculationMethod = (
+    value: unknown
+): value is AccessibilityPolygonCalculationMethod => value === 'buffer' || value === 'isochrone';
+
 export interface AccessibilityMapCalculationAttributes extends GenericAttributes {
     departureTimeSecondsSinceMidnight?: number;
     arrivalTimeSecondsSinceMidnight?: number;
@@ -35,6 +41,7 @@ export interface AccessibilityMapCalculationAttributes extends GenericAttributes
     calculatePois?: boolean;
     calculatePopulation?: boolean;
     populationDataSourceName?: string;
+    polygonCalculationMethod?: AccessibilityPolygonCalculationMethod;
 }
 
 export type AccessibilityMapAttributes = AccessibilityMapCalculationAttributes & TransitQueryAttributes;
@@ -52,6 +59,13 @@ class TransitAccessibilityMapRouting extends ObjectWithHistory<AccessibilityMapA
         const attributes = this.attributes;
         this._isValid = true;
         this.errors = [];
+        if (
+            attributes.polygonCalculationMethod !== undefined &&
+            !isAccessibilityPolygonCalculationMethod(attributes.polygonCalculationMethod)
+        ) {
+            this._isValid = false;
+            this.errors.push('transit:transitRouting:errors:PolygonCalculationMethodIsInvalid');
+        }
         if (
             _isBlank(attributes.departureTimeSecondsSinceMidnight) &&
             _isBlank(attributes.arrivalTimeSecondsSinceMidnight)

@@ -6,6 +6,7 @@
  */
 import _cloneDeep from 'lodash/cloneDeep';
 import { TestUtils, RoutingServiceManagerMock } from 'chaire-lib-common/lib/test';
+import { DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import TransitNode, { NodeAttributes } from 'transition-common/lib/services/nodes/Node';
 import { v4 as uuidV4 } from 'uuid';
 import * as TransferableNodeUtils from '../TransferableNodeUtils';
@@ -15,8 +16,8 @@ import transferableNodesDbQueries from '../../../models/db/transitNodeTransferab
 import { objectToCache } from '../../../models/capnpCache/transitNodes.cache.queries';
 import { saveNode } from '../TransitNode';
 
-const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').tableFrom;
-const mockTableTo = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').tableTo;
+const mockTableFrom = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).tableFrom;
+const mockTableTo = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).tableTo;
 
 jest.mock('../../../models/db/transitNodes.db.queries', () => ({
     exists: jest.fn().mockResolvedValue(true),

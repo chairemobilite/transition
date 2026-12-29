@@ -1,3 +1,4 @@
+import { AccessibilityPolygonCalculationMethod } from '../accessibilityMap/TransitAccessibilityMapRouting';
 import type { CsvFileAndMapping } from '../csv';
 
 /*
@@ -23,6 +24,7 @@ export type TransitDemandFromCsvAccessMapAttributes = TransitDemandFromCsvAttrib
     withGeometries: boolean;
     calculatePois: boolean;
     calculatePopulation?: boolean;
+    polygonCalculationMethod?: AccessibilityPolygonCalculationMethod;
     detailed: boolean;
     // TODO Remove these from this object once trRouting is parallel
     cpuCount: number;

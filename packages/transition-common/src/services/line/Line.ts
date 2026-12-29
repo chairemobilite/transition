@@ -20,7 +20,7 @@ import lineModes from '../../config/lineModes';
 import type { RightOfWayCategory, TransitMode } from './types';
 import type { GenericAttributes } from 'chaire-lib-common/lib/utils/objects/GenericObject';
 import serviceLocator from 'chaire-lib-common/lib/utils/ServiceLocator';
-import routingServiceManager from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from 'chaire-lib-common/lib/services/routing/RoutingServiceManager';
 import { featureCollection as turfFeatureCollection } from '@turf/turf';
 // eslint-disable-next-line n/no-unpublished-import
 import type { Route as GtfsRoute } from 'gtfs-types';
@@ -218,7 +218,7 @@ export class Line extends ObjectWithHistory<LineAttributes> implements Saveable 
                         deadHeadTravelTimesBetweenPathsByPathId[path1Id][path2Id] =
                             routingsByPairsOfNodes[path1TerminalNodeId][path2TerminalNodeId];
                     } else {
-                        const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+                        const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
                         const routingResult = await routingService.route({
                             mode: routingMode,
                             points: turfFeatureCollection([path1TerminalGeojson, path2TerminalGeojson]),

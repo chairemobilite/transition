@@ -12,6 +12,7 @@ import { GenericPlace, GenericPlaceAttributes } from '../GenericPlace';
 import GenericPlaceCollection from '../GenericPlaceCollection';
 import CollectionManager from '../CollectionManager';
 import EventManager from '../../../services/events/EventManager';
+import { DEFAULT_ROUTING_ENGINE } from '../../../services/routing/RoutingServiceManager';
 
 jest.mock('../../../services/routing/RoutingServiceManager', () => RoutingServiceManagerMock.routingServiceManagerMock);
 
@@ -51,7 +52,7 @@ test('pointsInBirdRadiusMetersAround', () => {
 });
 
 test('pointsInWalkingTravelTimeRadiusSecondsAround', async () => {
-    const mockRouteEngine = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine('engine').tableFrom;
+    const mockRouteEngine = RoutingServiceManagerMock.routingServiceManagerMock.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE).tableFrom;
     const tableFromResults = { query: '', distances: [0, 1200, 900.3], durations: [0, 800, 600] };
     mockRouteEngine.mockResolvedValueOnce(tableFromResults);
 

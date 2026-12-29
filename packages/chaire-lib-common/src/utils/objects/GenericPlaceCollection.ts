@@ -11,7 +11,7 @@ import type { GenericPlace, GenericPlaceAttributes } from './GenericPlace';
 import GenericMapObjectCollection from './GenericMapObjectCollection';
 import { _isBlank } from '../LodashExtensions';
 import Preferences from '../../config/Preferences';
-import routingServiceManager from '../../services/routing/RoutingServiceManager';
+import { default as routingServiceManager, DEFAULT_ROUTING_ENGINE } from '../../services/routing/RoutingServiceManager';
 import { ceilToPositiveInteger } from '../MathUtils';
 
 const createSpatialIndex = <A>(features: GeoJSON.Feature<GeoJSON.Point, A>[]): KDBush => {
@@ -77,7 +77,7 @@ export default abstract class GenericPlaceCollection<
         geometry: GeoJSON.Point,
         maxWalkingTravelTimeRadiusSeconds = Preferences.get('transit.nodes.maxTransferWalkingTravelTimeSeconds')
     ): Promise<{ id: string; walkingTravelTimesSeconds: number; walkingDistancesMeters: number }[]> => {
-        const routingService = routingServiceManager.getRoutingServiceForEngine('engine');
+        const routingService = routingServiceManager.getRoutingServiceForEngine(DEFAULT_ROUTING_ENGINE);
         const walkingSpeedMetersPerSeconds = Preferences.get('defaultWalkingSpeedMetersPerSeconds');
         const radiusBirdDistanceMeters = maxWalkingTravelTimeRadiusSeconds * walkingSpeedMetersPerSeconds;
         const pointsInBirdRadius = this.pointsInBirdRadiusMetersAround(geometry, radiusBirdDistanceMeters);
@@ -102,8 +102,13 @@ export default abstract class GenericPlaceCollection<
             const pointInBirdRadius = pointsInBirdRadius[i];
             const travelTimeSeconds = durations[i];
             // TODO Should we consider walking distance and speed?
-            if (!_isBlank(travelTimeSeconds) && travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds) {
-                const distanceMeters = distances[i];
+            const distanceMeters = distances[i];
+            if (
+                travelTimeSeconds !== null &&
+                distanceMeters !== null &&
+                !_isBlank(travelTimeSeconds) &&
+                travelTimeSeconds <= maxWalkingTravelTimeRadiusSeconds
+            ) {
                 pointsInRoutedRadius.push({
                     id: pointInBirdRadius.properties.id,
                     walkingTravelTimesSeconds: ceilToPositiveInteger(travelTimeSeconds),

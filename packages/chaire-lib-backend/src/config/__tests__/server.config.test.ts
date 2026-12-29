@@ -26,6 +26,24 @@ test('Expected default with env', () => {
     expect(config.projectShortname).toEqual('unitTest');
     expect(config.maxParallelCalculators).toEqual(availableCPUs.length);
     expect(config.projectDirectory).toEqual(path.normalize(`${__dirname}/../../../../../tests/dir`));
+    expect(config.routing.driving!.engines.valhalla).toEqual({
+        port: 8002,
+        host: null,
+        enabled: false,
+        costing: 'auto'
+    });
+    expect(config.routing.cycling!.engines.valhalla).toEqual({
+        port: 8002,
+        host: null,
+        enabled: false,
+        costing: 'bicycle'
+    });
+    expect(config.routing.walking!.engines.valhalla).toEqual({
+        port: 8002,
+        host: null,
+        enabled: false,
+        costing: 'pedestrian'
+    });
     expect(config.routing.transit.engines.trRouting!.single).toEqual({ port: 4000, cacheAllScenarios: false, debug: false, logs: { nbFiles: 3, maxFileSizeKB: 5120 } });
     expect(config.routing.transit.engines.trRouting!.batch).toEqual({ port: 14000, cacheAllScenarios: false, debug: false, logs: { nbFiles: 3, maxFileSizeKB: 5120 }});
     expect(config.routing.driving!.engines.osrmRouting).toEqual({ port: 7000, host: null, autoStart: true, enabled: true });
